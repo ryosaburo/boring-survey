@@ -51,7 +51,7 @@ PDF → [Python バッチ] → SQLite → JSON/GeoJSON → [React on Cloudflare 
 6. 想定ユーザーに見せて、表示する情報を絞る
 7. 余力があれば、液状化の簡易判定を足す
 
-詳細な計画は、企画まとめのドキュメントを参照してください。
+詳細な計画は、企画まとめのドキュメント（[docs/plan.md](docs/plan.md)）を参照してください。
 
 ## 注意事項
 
