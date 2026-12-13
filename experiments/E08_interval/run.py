@@ -12,6 +12,8 @@
 run:
   conf_project   内側は工事ごとに 4 つ（E05 と同じ）。区間だけ変える
   conf_spatial   内側も 1 km ブロック＋工事で 4 つ。区間も変える
+  conflog_spatial  conf_spatial の残差を log(1 + 深さ) の差で測る（深さ 20 m 超の地点で区間に入った割合が 0.44 と
+                   低かったため。2026-12-14 に足した）
 """
 import sys
 from pathlib import Path
@@ -26,14 +28,15 @@ SPLITS = ("spatial", "ward")
 FILES = [D / "terrain_features.csv", D / "gsj_features_r20.csv"]
 
 
-def go(name, inner):
+def go(name, inner, interval="conformal"):
     rows = load()
     X, cols = load_extra(FILES, rows)
-    run("E08", name, gbm_model(X, cols, inner=inner, interval="conformal"), SPLITS, "all",
-        {"特徴": "base + terrain + gsj20", "内側の分け方": inner, "区間": "距離の帯ごとの分割コンフォーマル"}, FILES, rows)
+    run("E08", name, gbm_model(X, cols, inner=inner, interval=interval), SPLITS, "all",
+        {"特徴": "base + terrain + gsj20", "内側の分け方": inner, "区間": "距離の帯ごとの分割コンフォーマル" + ("（log の残差）" if interval == "conformal_log" else "")}, FILES, rows)
 
 
-RUNS = {"conf_project": lambda: go("conf_project", "project"), "conf_spatial": lambda: go("conf_spatial", "spatial")}
+RUNS = {"conf_project": lambda: go("conf_project", "project"), "conf_spatial": lambda: go("conf_spatial", "spatial"),
+        "conflog_spatial": lambda: go("conflog_spatial", "spatial", "conformal_log")}
 
 if __name__ == "__main__":
     main(RUNS)

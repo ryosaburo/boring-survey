@@ -5,10 +5,11 @@ _更新: 2026-12-13_
 - ゴール：新技術で 1 円以上を稼ぐ。締め切り：なし
 - 走っているもの：なし
 - 返事待ち：なし
-- できていること：446 件の取得、A/B/C の分類（A 244・B 105・C 97）、位置 241 件（PDF の緯度経度 174・住所検索 67）、KuniJiban の福岡市内 620 地点
-- 読み取り：446 件すべて Opus 5.5 で読んだ（Sonnet で読んだ 91 件は Opus で読み直して置き換え、控えは data/derived/claude_extract_sonnet/）。文字層と比べられた 338 件で数値 22,641 個中 22,635 個が文字層にあった。C 97 件と戻せない B 11 件は辻褄の検査だけ
-- 次の一手：ユーザーが zip（data/artifacts/福岡市地質データ_20261213.zip、scripts/export_release.py で作る）を Slack で共有。その後、C の数枚を人が見て正解を作る／地図ビューアを全件で作り直す
-- 場所：scripts/（取得〜ビューア）、data/derived/、data/artifacts/viewer/、docs/plan.md
+- 推定の実験は `experiments/` に番号で置く（決まり `experiments/README.md`、台帳 `experiments/LEDGER.md`、ページ https://claude.ai/artifact/SFqujzLvdRPiC1EjvcwgxX）
+- 今のいちばん：`E08/conflog_spatial`（近くの地点＋地形＋産総研の層の境目の深さの LightGBM）。場所と工事で分けた MAE 4.38 m（基準のクリギング 5.04 m）、1 km より遠い土地 4.58 m、80% 区間 0.795
+- 採用しなかったもの：標高で学ぶ（E06）、J-SHIS（E07、販売には問い合わせが要る）、シームレス地質図（E09）、残差のクリギング（E10）
+- 次の一手：台帳の「次の候補」（近い帯の区間、外した 98 地点を確かめて戻す、九州全体の KuniJiban、届かなかった地点の使い方）
+- データの取得と読み取り（446 件の PDF、位置、KuniJiban）は `scripts/`、学習用の表は E00（`scripts/build_dataset.py`）
 
 ## 落とし穴
 - data/ は .gitignore。成果物はコミットされない

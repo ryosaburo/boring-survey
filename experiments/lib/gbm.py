@@ -74,7 +74,7 @@ def inner_groups(xy, proj, tr_idx, inner):
     return np.array([first[proj[i]] for i in tr_idx])
 
 
-def choose(xy, z, proj, extra, tr, inner="project", oof=False):
+def choose(xy, z, proj, extra, tr, inner="project", oof=False, log_res=False):
     """学習の組の中の内側の交差検証でパラメータを選ぶ。
     oof=True なら、選んだパラメータでの内側の推定の残差（本当の値 − 推定）と、その地点から内側の学習の地点までの
     一番近い距離も返す（区間を作るため）。"""
@@ -82,7 +82,7 @@ def choose(xy, z, proj, extra, tr, inner="project", oof=False):
     g = inner_groups(xy, proj, tr_idx, inner)
     err = defaultdict(list)
     res = defaultdict(list)
-    dists = []
+    dists, idx = [], []
     for k in range(4):
         itr, ite = tr_idx[g != k], tr_idx[g == k]
         if len(ite) == 0:
@@ -91,19 +91,21 @@ def choose(xy, z, proj, extra, tr, inner="project", oof=False):
         Xte = build(xy, z, proj, extra, itr, ite, False)
         if oof:
             dists += list(cdist(xy[ite], xy[itr]).min(1))
+            idx += list(ite)
         for nl, ne, obj in GRID:
             m = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective=obj, **BASE).fit(Xtr, z[itr])
             pr = m.predict(Xte)
             err[(nl, ne, obj)] += list(np.abs(pr - z[ite]))
             if oof:
-                res[(nl, ne, obj)] += list(z[ite] - pr)
+                res[(nl, ne, obj)] += list(np.log1p(np.maximum(z[ite], 0)) - np.log1p(np.maximum(pr, 0)) if log_res else z[ite] - pr)
     best = min(GRID, key=lambda p: np.mean(err[p]))
     if oof:
+        choose.last_idx = np.array(idx)  # 内側の残差が、どの地点のものか（E10 で使う）
         return best, np.array(res[best]), np.array(dists)
     return best
 
 
-def gbm_model(extra=None, extra_names=(), target="depth", quantile=True, inner="project", interval="quantile"):
+def gbm_model(extra=None, extra_names=(), target="depth", quantile=True, inner="project", interval="quantile", resid_krige=False):
     """runner.run に渡す LightGBM の推定。
     target="depth": 支持層の深さをそのまま学ぶ（E02・E03）。
     target="elev": 支持層の標高（孔口標高 − 深さ）を学び、推定の標高から深さに戻す。近くの地点の特徴も標高で作る。
@@ -111,8 +113,8 @@ def gbm_model(extra=None, extra_names=(), target="depth", quantile=True, inner="
     def model(c, tr, te):
         y = c.z if target == "depth" else c.elev - c.z
         mask = np.isin(np.arange(len(y)), tr)
-        if interval == "conformal":
-            p, res, rd = choose(c.xy, y, c.proj, extra, mask, inner, oof=True)
+        if interval in ("conformal", "conformal_log"):
+            p, res, rd = choose(c.xy, y, c.proj, extra, mask, inner, oof=True, log_res=interval == "conformal_log")
         else:
             p = choose(c.xy, y, c.proj, extra, mask, inner)
         nl, ne, obj = p
@@ -120,7 +122,8 @@ def gbm_model(extra=None, extra_names=(), target="depth", quantile=True, inner="
         Xte = build(c.xy, y, c.proj, extra, tr, te, False)
         m = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective=obj, **BASE).fit(Xtr, y[tr])
         pm = m.predict(Xte)
-        if interval == "conformal":
+        if interval in ("conformal", "conformal_log"):
+            # conformal_log では残差を log(1 + 深さ) の差で測り、幅が推定の深さに比例するようにする（E08）。
             # 内側の残差を、学習の地点までの距離の帯（0〜250 m、250 m〜1 km、1 km より遠い）ごとに分け、
             # 答え合わせの地点と同じ帯の残差の 10% 点と 90% 点を推定に足す（帯の残差が 30 個未満なら全部の残差）。
             dte = cdist(c.xy[te], c.xy[tr]).min(1)
@@ -132,12 +135,23 @@ def gbm_model(extra=None, extra_names=(), target="depth", quantile=True, inner="
                     r = res
                 q = np.quantile(r, [0.1, 0.9])
                 sel = (dte >= a_) & (dte < b_)
-                pl[sel], ph[sel] = pm[sel] + q[0], pm[sel] + q[1]
+                if interval == "conformal_log":
+                    base = np.log1p(np.maximum(pm[sel], 0))
+                    pl[sel], ph[sel] = np.expm1(base + q[0]), np.expm1(base + q[1])
+                else:
+                    pl[sel], ph[sel] = pm[sel] + q[0], pm[sel] + q[1]
         elif quantile:
             pl = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective="quantile", alpha=0.1, **BASE).fit(Xtr, y[tr]).predict(Xte)
             ph = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective="quantile", alpha=0.9, **BASE).fit(Xtr, y[tr]).predict(Xte)
         else:
             pl = ph = pm
+        if resid_krige:
+            # 内側の残差（log でない場合）をクリギングで補間し、推定と区間に足す（E10）
+            from baselines import Kriging
+            ridx = choose.last_idx
+            k = Kriging().fit(c.xy[ridx], res, c.proj[ridx])
+            adj = k.predict(c.xy[te])[0]
+            pm, pl, ph = pm + adj, pl + adj, ph + adj
         if target == "elev":
             pm, pl, ph = c.elev[te] - pm, c.elev[te] - ph, c.elev[te] - pl
         imp = dict(zip(names() + list(extra_names), map(float, m.booster_.feature_importance("gain"))))
