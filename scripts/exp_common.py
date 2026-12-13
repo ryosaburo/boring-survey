@@ -7,7 +7,10 @@
              支持層に届いた地点（n50_reached=1）だけを学習と誤差の計算に使う。
              届かなかった地点は答え合わせの側にだけ置き、「推定が下限（掘った深さ）より浅くなった割合」を数える。
   場所で分ける 1 km 四方のブロックに分け、ブロックを 5 組に分ける（ブロックの起点と組の割り当ては乱数）。
-             起点を変えて 5 回繰り返す（seed 0〜4）。
+             起点を変えて 5 回繰り返す（seed 0〜4）。同じ工事（project）の孔は、その工事の最初の孔が入る
+             ブロックの組にまとめて入れる（工事が 1 km を超えて延びると、隣の孔が学習側に残るため。
+             2026-12-13 の確認で、まとめる前は答え合わせの地点の 34.9% に同じ工事の孔が学習側にあった）。
+  spatial_point 上の「場所で分ける」から工事のまとめを外したもの（比べるためだけに残す）。
   ランダム    地点をランダムに 5 組に分ける。5 回繰り返す（seed 0〜4）。
   距離の帯    答え合わせの地点から、その回の学習に使った地点（届いた地点）の中で一番近いものまでの距離。
              0〜250 m、250〜500 m、500 m〜1 km、1 km より遠い。
@@ -53,7 +56,13 @@ def folds(rows, kind, seed):
     blocks = sorted(set(keys))
     assign = rng.permutation(len(blocks)) % N_FOLD
     m = dict(zip(blocks, assign))
-    return np.array([m[k] for k in keys])
+    f = np.array([m[k] for k in keys])
+    if kind == "spatial":
+        first = {}
+        for i, r in enumerate(rows):
+            first.setdefault(r["project"], f[i])
+        f = np.array([first[r["project"]] for r in rows])
+    return f
 
 
 def band_of(d):

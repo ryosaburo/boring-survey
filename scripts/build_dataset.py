@@ -15,6 +15,9 @@
 支持層の深さ（n50_depth_m）: N 値（KuniJiban は合計打撃回数、福岡市は読み取った N 値）が 50 以上になった
   最初の試験の開始深度。届かなかった地点は n50_reached=0 とし、n50_depth_m に「少なくともこの深さより深い」
   下限として、掘った深さと最後の試験の深度の大きいほうを入れる。
+project: 同じ工事（調査）の孔をまとめる鍵。福岡市は survey_name、KuniJiban は <調査名> から、年度と契約の番号
+  （その 8、第 2 次、委託 3 など）を外して作る（project_key）。福岡市と KuniJiban で同じ名前なら同じ鍵になる。
+  交差検証で同じ工事の孔を学習と答え合わせに分けないために使う。
 同じ調査をまとめる: 2 点の距離が 20 m 未満で、掘った深さの差が 0.5 m 以下なら同じ調査とみなし、
   福岡市 → KuniJiban の順で先に出たほうを残す。
 use=0 にする条件（学習に使わない）: 位置が無い／標準貫入試験が無い／DEM の値が無い（海の上の見込み）／
@@ -42,6 +45,22 @@ KY = 110.95
 def g(t, k):
     m = re.search(r"<%s>\s*([^<]*?)\s*</%s>" % (k, k), t)
     return m.group(1) if m else None
+
+
+NUM = r"[0-9０-９一二三四五六七八九十①-⑳]+"
+
+
+def project_key(name):
+    """工事名から、年度・契約の番号を外した鍵を作る（同じ工事の別契約を 1 つにまとめるため）。
+    例: 「福岡４９７号今宿道路地質調査（その８）業務」と「（その１１）」は同じ鍵になる。"""
+    t = re.sub(r"\s", "", name or "").translate(str.maketrans("０１２３４５６７８９（）", "0123456789()"))
+    t = re.sub(r"^(H|R|S)?\d+_?", "", t)                         # 先頭の「H24」など
+    t = re.sub(r"\([^()]*\)$", "", t)                              # 末尾の括弧書き（事業名の注記など）
+    t = re.sub(r"(平成|令和|昭和)(\d+|元)年度", "", t)              # 「令和2年度」
+    t = re.sub(r"\(?(その|第)%s(次|工区)?\)?" % NUM, "", t)       # 「（その8）」「第2次」
+    t = re.sub(r"(委託|業務)%s$" % NUM, r"\1", t)                  # 「地質調査委託３」
+    t = re.sub(r"%s$" % NUM, "", t)
+    return t
 
 
 def fnum(x):
@@ -73,7 +92,8 @@ def city_rows(elev):
                "survey_year": "", "elev_m": b["elevation_m"], "elev_local_bm": int(bool(b.get("elevation_is_local_benchmark"))),
                "dem_m": e.get("dem_raw"), "total_depth_m": b["total_depth_m"], "n_spt": len(b["spt"]),
                "n50_depth_m": depth, "n50_reached": reached, "last_spt_m": last, "n_layers": len(b["layers"]),
-               "name": b.get("source_title") or ""}
+               "name": b.get("source_title") or "",
+               "project": project_key(b.get("survey_name") or b.get("source_title") or b["id"])}
 
 
 def kuni_rows(elev, spt_out, lay_out):
@@ -108,7 +128,8 @@ def kuni_rows(elev, spt_out, lay_out):
                "survey_year": (g(t, "調査期間_開始年月日") or "")[:4], "elev_m": fnum(g(t, "孔口標高")), "elev_local_bm": 0,
                "dem_m": dem, "total_depth_m": total, "n_spt": len(spt),
                "n50_depth_m": depth, "n50_reached": reached, "last_spt_m": last, "n_layers": nl,
-               "name": (g(t, "調査名") or "") + " " + (g(t, "ボーリング名") or "")}
+               "name": (g(t, "調査名") or "") + " " + (g(t, "ボーリング名") or ""),
+               "project": project_key(g(t, "調査名") or i)}
 
 
 def main():
