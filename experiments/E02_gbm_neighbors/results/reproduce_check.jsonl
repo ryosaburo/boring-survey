@@ -1,0 +1,2 @@
+{"古い": "data/derived/exp2_base_citytrain_preds.csv", "新しい": "E02/base_city", "古い数": 3835, "そろった数": 3835, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}
+{"古い": "data/derived/exp2_base_preds.csv", "新しい": "E02/base_all", "古い数": 7670, "そろった数": 3835, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}

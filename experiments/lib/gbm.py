@@ -55,38 +55,85 @@ def build(xy, z, proj, extra, pool, target, same_project_out):
     return np.hstack([X, extra[target]]) if extra is not None else X
 
 
-def choose(xy, z, proj, extra, tr):
-    """学習の組の中で、工事ごとに 4 つに分けた内側の交差検証でパラメータを選ぶ。"""
-    projects = np.array(sorted(set(proj[tr])))
+def inner_groups(xy, proj, tr_idx, inner):
+    """内側の交差検証の組（0〜3）。
+    project: 工事ごとにランダムに 4 つ（E02〜E07）。
+    spatial: 外側と同じ作り方（1 km ブロック＋同じ工事は最初の孔のブロック）で 4 つ（E08 から）。"""
     rng = np.random.default_rng(0)
-    inner = dict(zip(projects, rng.permutation(len(projects)) % 4))
-    g = np.array([inner[p] for p in proj[tr]])
+    if inner == "project":
+        projects = np.array(sorted(set(proj[tr_idx])))
+        m = dict(zip(projects, rng.permutation(len(projects)) % 4))
+        return np.array([m[p] for p in proj[tr_idx]])
+    ox, oy = rng.uniform(0, 1, 2)
+    keys = [(int(np.floor(xy[i, 0] + ox)), int(np.floor(xy[i, 1] + oy))) for i in tr_idx]
+    blocks = sorted(set(keys))
+    bm = dict(zip(blocks, rng.permutation(len(blocks)) % 4))
+    first = {}
+    for i, k in zip(tr_idx, keys):
+        first.setdefault(proj[i], bm[k])
+    return np.array([first[proj[i]] for i in tr_idx])
+
+
+def choose(xy, z, proj, extra, tr, inner="project", oof=False):
+    """学習の組の中の内側の交差検証でパラメータを選ぶ。
+    oof=True なら、選んだパラメータでの内側の推定の残差（本当の値 − 推定）と、その地点から内側の学習の地点までの
+    一番近い距離も返す（区間を作るため）。"""
     tr_idx = np.where(tr)[0]
+    g = inner_groups(xy, proj, tr_idx, inner)
     err = defaultdict(list)
+    res = defaultdict(list)
+    dists = []
     for k in range(4):
         itr, ite = tr_idx[g != k], tr_idx[g == k]
+        if len(ite) == 0:
+            continue
         Xtr = build(xy, z, proj, extra, itr, itr, True)
         Xte = build(xy, z, proj, extra, itr, ite, False)
+        if oof:
+            dists += list(cdist(xy[ite], xy[itr]).min(1))
         for nl, ne, obj in GRID:
             m = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective=obj, **BASE).fit(Xtr, z[itr])
-            err[(nl, ne, obj)] += list(np.abs(m.predict(Xte) - z[ite]))
-    return min(GRID, key=lambda p: np.mean(err[p]))
+            pr = m.predict(Xte)
+            err[(nl, ne, obj)] += list(np.abs(pr - z[ite]))
+            if oof:
+                res[(nl, ne, obj)] += list(z[ite] - pr)
+    best = min(GRID, key=lambda p: np.mean(err[p]))
+    if oof:
+        return best, np.array(res[best]), np.array(dists)
+    return best
 
 
-def gbm_model(extra=None, extra_names=(), target="depth", quantile=True):
+def gbm_model(extra=None, extra_names=(), target="depth", quantile=True, inner="project", interval="quantile"):
     """runner.run に渡す LightGBM の推定。
     target="depth": 支持層の深さをそのまま学ぶ（E02・E03）。
     target="elev": 支持層の標高（孔口標高 − 深さ）を学び、推定の標高から深さに戻す。近くの地点の特徴も標高で作る。
     """
     def model(c, tr, te):
         y = c.z if target == "depth" else c.elev - c.z
-        p = choose(c.xy, y, c.proj, extra, np.isin(np.arange(len(y)), tr))
+        mask = np.isin(np.arange(len(y)), tr)
+        if interval == "conformal":
+            p, res, rd = choose(c.xy, y, c.proj, extra, mask, inner, oof=True)
+        else:
+            p = choose(c.xy, y, c.proj, extra, mask, inner)
         nl, ne, obj = p
         Xtr = build(c.xy, y, c.proj, extra, tr, tr, True)
         Xte = build(c.xy, y, c.proj, extra, tr, te, False)
         m = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective=obj, **BASE).fit(Xtr, y[tr])
         pm = m.predict(Xte)
-        if quantile:
+        if interval == "conformal":
+            # 内側の残差を、学習の地点までの距離の帯（0〜250 m、250 m〜1 km、1 km より遠い）ごとに分け、
+            # 答え合わせの地点と同じ帯の残差の 10% 点と 90% 点を推定に足す（帯の残差が 30 個未満なら全部の残差）。
+            dte = cdist(c.xy[te], c.xy[tr]).min(1)
+            edges = [0, 0.25, 1.0, 1e9]
+            pl, ph = np.empty(len(te)), np.empty(len(te))
+            for a_, b_ in zip(edges[:-1], edges[1:]):
+                r = res[(rd >= a_) & (rd < b_)]
+                if len(r) < 30:
+                    r = res
+                q = np.quantile(r, [0.1, 0.9])
+                sel = (dte >= a_) & (dte < b_)
+                pl[sel], ph[sel] = pm[sel] + q[0], pm[sel] + q[1]
+        elif quantile:
             pl = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective="quantile", alpha=0.1, **BASE).fit(Xtr, y[tr]).predict(Xte)
             ph = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective="quantile", alpha=0.9, **BASE).fit(Xtr, y[tr]).predict(Xte)
         else:
