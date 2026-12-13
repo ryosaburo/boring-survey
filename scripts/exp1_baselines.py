@@ -29,7 +29,7 @@ from exp_common import D, N_FOLD, N_REP, band_of, folds, load, summarize
 
 
 def idw_predict(dist, ztr, k, p):
-    idx = np.argsort(dist, axis=1)[:, :k]
+    idx = np.argsort(dist, axis=1, kind="stable")[:, :k]  # 同じ距離の地点は表の順で選ぶ（版で結果が変わらないように）
     d = np.take_along_axis(dist, idx, axis=1)
     w = 1.0 / np.maximum(d, 1e-3) ** p
     return (w * ztr[idx]).sum(1) / w.sum(1)

@@ -61,7 +61,13 @@ PDF → [Python バッチ] → SQLite → JSON/GeoJSON → [React on Cloudflare 
 
 ## セットアップ
 
-整備でき次第、ここに追記します。
+Python の環境は uv で作る（Python 3.12。使うライブラリは `pyproject.toml`、版は `uv.lock` に固定）。
+
+```sh
+uv sync                                    # 環境を作る（.venv/）
+uv run python scripts/build_dataset.py     # 実験 0：学習用の表
+uv run python scripts/exp1_baselines.py    # 実験 1：基準の方法
+```
 
 ## 出典・ライセンス
 
