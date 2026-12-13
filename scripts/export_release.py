@@ -8,7 +8,7 @@
                                          Opus 5.5 の読み直しがあるものは Opus 5.5（claude_extract に読み直しを入れてある）
   data/derived/extract_check.csv         文字層との突き合わせ（A・B）
   data/derived/consistency_check.csv     辻褄の検査
-出力: data/artifacts/release_<日付>/ と同名の .zip
+出力: data/artifacts/福岡市地質データ_<日付>/ と同名の .zip
   boreholes.json  1 地点 = 1 要素（層・標準貫入試験を入れ子で持つ）
   boreholes.csv / layers.csv / spt.csv   表に分けたもの（id でつながる）
   README.md       欄の意味・確かめ方・数・出典・免責
@@ -121,7 +121,7 @@ def main():
         })
 
     day = datetime.date.today().strftime("%Y%m%d")
-    rel = ROOT / "data" / "artifacts" / f"release_{day}"
+    rel = ROOT / "data" / "artifacts" / f"福岡市地質データ_{day}"
     if rel.exists():
         shutil.rmtree(rel)
     rel.mkdir(parents=True)

@@ -6,7 +6,7 @@
   data/derived/consistency_check.csv   辻褄の合わない所（check_consistency.py が作る）
   data/derived/extract_check.csv       PDF の文字層に見つからない値（check_extract.py が作る）。比べられないファイルは除く
   data/derived/page_img/<8>-<p>.png    300 dpi のページ画像
-  data/artifacts/release_*/boreholes.json   元の PDF の URL と、いまの値
+  data/artifacts/福岡市地質データ_*/boreholes.json   元の PDF の URL と、いまの値
 出力: data/artifacts/review_<YYYYMMDD>/index.html と img/<8>-<p>.jpg（幅 1600 px）
 
 印の位置: A 系統（文字層が正しい）だけ、pdftotext -bbox で数字の位置を取り、ページ上の割合で重ねる。
@@ -58,7 +58,7 @@ def find(pages, value):
 
 
 def main():
-    rel = sorted((ROOT / "data" / "artifacts").glob("release_*/boreholes.json"))[-1]
+    rel = sorted((ROOT / "data" / "artifacts").glob("福岡市地質データ_*/boreholes.json"))[-1]
     B = {b["id"]: b for b in json.loads(rel.read_text(encoding="utf-8"))}
     raw = {p.name[:8]: p for p in (ROOT / "data" / "raw").glob("*.pdf")}
     items = defaultdict(list)  # file -> [{kind, label, a, b, marks:[(value, color)]}]
