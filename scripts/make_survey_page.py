@@ -16,6 +16,9 @@ import markdown
 
 ROOT = Path(__file__).resolve().parent.parent
 KYUSHU_DB = 15699  # 国総研資料 ks1152_08.pdf 表（九州地盤情報共有データベース2018）
+# 九州地盤情報共有データベース第 3 版の案内（2019）: sources/jgs-kyushu-2019-db-v3-chirashi.txt 35・50・91・95 行目
+KYUSHU_FUKUOKA_PREF = 15680        # 第 1〜3 版の福岡県の合計（概数）
+KYUSHU_PRICE_YEN = (55000, 19800, 19800)  # 第 1・2・3 版の税込み価格。第 3 版は第 1・2 版が要る
 
 
 def chart(rows):
@@ -73,7 +76,7 @@ def main():
 <figcaption>使えるボーリングの本数（1 本 = 1 地点）。九州地盤情報共有 DB は、国総研が福岡地区の 3 次元地盤モデルのために集めた本数で、調査範囲の周辺を含む（福岡市の範囲だけの本数ではない）。</figcaption>
 </figure>
 <div class="fig">
-<div><b class="r">約 {ratio:.0f} 倍</b><span>九州地盤情報共有 DB の本数 ÷ 手元の本数（{nc + nk:,} 本）。入手の条件はまだ確かめていない</span></div>
+<div><b class="r">約 {ratio:.0f} 倍</b><span>九州地盤情報共有 DB の本数 ÷ 手元の本数（{nc + nk:,} 本）。購入は 3 枚で {sum(KYUSHU_PRICE_YEN):,} 円（税込み）。商用に使えるかは未確認</span></div>
 <div><b>{ndata} 種類</b><span>ボーリングも含め、表に並べた公開データの数</span></div>
 <div><b>{st["cover_both"]["500m"] * 100:.1f}%</b><span>手元の調査地点から 500 m 以内に入る福岡市の面積の割合。評価は場所で分けて行う</span></div>
 </div>
