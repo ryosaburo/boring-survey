@@ -18,6 +18,9 @@
 project: 同じ工事（調査）の孔をまとめる鍵。福岡市は survey_name、KuniJiban は <調査名> から、年度と契約の番号
   （その 8、第 2 次、委託 3 など）を外して作る（project_key）。福岡市と KuniJiban で同じ名前なら同じ鍵になる。
   交差検証で同じ工事の孔を学習と答え合わせに分けないために使う。
+in_city: 福岡市内の地点なら 1。福岡市の柱状図はすべて 1、KuniJiban は data/kunijiban/borings.csv（市区町村コード
+  40131〜40137）にある地点だけ 1。周りの市町の地点（borings_around.csv、2026-12-13 追加）は 0 で、学習には使うが
+  答え合わせには使わない（scripts/exp_common.py）。
 同じ調査をまとめる: 2 点の距離が 20 m 未満で、掘った深さの差が 0.5 m 以下なら同じ調査とみなし、
   福岡市 → KuniJiban の順で先に出たほうを残す。
 use=0 にする条件（学習に使わない）: 位置が無い／標準貫入試験が無い／DEM の値が無い（海の上の見込み）／
@@ -88,6 +91,7 @@ def city_rows(elev):
         depth, reached, last = n50([(s["depth_m"], s["n_value"]) for s in b["spt"]], b["total_depth_m"])
         e = elev.get(("city", b["id"]), {})
         yield {"site": "city_" + b["id"], "src": "city", "lat": b["lat"], "lon": b["lon"],
+               "in_city": 1,
                "pos_quality": {"sheet": "written", "pdf_text": "written", "address_gsi": "address"}.get(b["latlon_source"], ""),
                "survey_year": "", "elev_m": b["elevation_m"], "elev_local_bm": int(bool(b.get("elevation_is_local_benchmark"))),
                "dem_m": e.get("dem_raw"), "total_depth_m": b["total_depth_m"], "n_spt": len(b["spt"]),
@@ -97,6 +101,7 @@ def city_rows(elev):
 
 
 def kuni_rows(elev, spt_out, lay_out):
+    city_ids = {r["id"] for r in csv.DictReader((ROOT / "data" / "kunijiban" / "borings.csv").open(encoding="utf-8"))}
     for f in sorted(glob.glob(str(ROOT / "data" / "kunijiban" / "xml" / "boring" / "*.xml"))):
         t = open(f, "rb").read().decode("cp932", errors="replace")
         i = Path(f).stem
@@ -124,6 +129,7 @@ def kuni_rows(elev, spt_out, lay_out):
         total = fnum(g(t, "総掘進長")) or fnum(g(t, "総削孔長"))
         depth, reached, last = n50(spt, total)
         yield {"site": "kuni_" + i, "src": "kuni", "lat": lat, "lon": lon,
+               "in_city": int(i in city_ids),
                "pos_quality": "written_tokyo_converted" if code == "0" else "written",
                "survey_year": (g(t, "調査期間_開始年月日") or "")[:4], "elev_m": fnum(g(t, "孔口標高")), "elev_local_bm": 0,
                "dem_m": dem, "total_depth_m": total, "n_spt": len(spt),
@@ -177,6 +183,8 @@ def main():
         "定義": __doc__.split("位置（")[1].strip(),
         "地点（福岡市＋KuniJiban）": len(rows),
         "学習に使う地点": len(use),
+        "うち福岡市内": sum(r["in_city"] for r in use),
+        "うち周りの市町（学習だけに使う）": sum(1 - r["in_city"] for r in use),
         "うち福岡市": sum(r["src"] == "city" for r in use),
         "うち KuniJiban": sum(r["src"] == "kuni" for r in use),
         "外した理由ごとの数": dict(why),

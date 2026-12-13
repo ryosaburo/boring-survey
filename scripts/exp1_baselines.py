@@ -25,7 +25,7 @@ import numpy as np
 from scipy.optimize import curve_fit
 from scipy.spatial.distance import cdist
 
-from exp_common import D, N_FOLD, N_REP, band_of, folds, load, summarize
+from exp_common import D, N_FOLD, N_REP, band_of, folds, leak_stats, load, summarize
 
 
 def idw_predict(dist, ztr, k, p):
@@ -117,11 +117,19 @@ NAMES = {"median": "全体の中央値", "nearest": "最寄りの地点", "idw":
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--train", default="all", choices=["all", "city"],
+                    help="city: 周りの市町の地点を学習に使わない（組の割り当ては同じ。足した地点の効果を同じ組で比べるため）")
+    a = ap.parse_args()
+    suffix = "" if a.train == "all" else "_citytrain"
     rows = load()
     xy = np.array([[r["x"], r["y"]] for r in rows])
     z = np.array([r["z"] for r in rows])
     reached = np.array([r["reached"] for r in rows])
     proj = np.array([r["project"] for r in rows])
+    in_city = np.array([r["in_city"] for r in rows])
+    leaks = defaultdict(lambda: {"n_test": 0, "same_project": 0, "within_50m": 0})
     results = defaultdict(lambda: defaultdict(list))
     params = defaultdict(list)
     pred_rows = []
@@ -130,8 +138,10 @@ def main():
             f = folds(rows, kind, seed)
             per = defaultdict(list)
             for k in range(N_FOLD):
-                tr = (f != k) & reached
-                te = f == k
+                tr = (f != k) & reached & (in_city if a.train == "city" else True)
+                te = (f == k) & in_city
+                for key, v in leak_stats(rows, f, k, tr).items():
+                    leaks[kind][key] += v
                 dmin = cdist(xy[te], xy[tr]).min(1)
                 for mname, make in METHODS.items():
                     m = make().fit(xy[tr], z[tr], proj[tr])
@@ -149,7 +159,10 @@ def main():
                                           "lo": round(q["lo"], 3), "hi": round(q["hi"], 3), "dmin_km": round(float(dmin[j]), 4)})
             for mname, preds in per.items():
                 results[(kind, mname)][seed] = summarize(preds)
-    out = {"定義": __doc__.strip(), "地点": {"使う": len(rows), "届いた": int(reached.sum()), "届かなかった": int((~reached).sum())},
+    out = {"定義": __doc__.strip(), "学習に使う地点": a.train,
+           "地点": {"使う": len(rows), "うち福岡市内": int(in_city.sum()), "届いた": int(reached.sum()), "届かなかった": int((~reached).sum()),
+                   "答え合わせ（福岡市内・届いた）": int((in_city & reached).sum())},
+           "リークの数（5 回 × 5 組の合計）": {k: dict(v) for k, v in leaks.items()},
            "成績": {}, "選んだパラメータ": {k: v for k, v in params.items()}}
     for (kind, mname), by_seed in results.items():
         seeds = list(by_seed.values())
@@ -160,11 +173,12 @@ def main():
                 vals = [s[band][metric] for s in seeds if s[band][metric] is not None]
                 agg[band][metric] = {"平均": round(float(np.mean(vals)), 3), "標準偏差": round(float(np.std(vals)), 3)} if vals else None
         out["成績"].setdefault(kind, {})[NAMES[mname]] = agg
-    (D / "exp1_results.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    with (D / "exp1_preds.csv").open("w", encoding="utf-8", newline="") as fh:
+    (D / f"exp1{suffix}_results.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    with (D / f"exp1{suffix}_preds.csv").open("w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, list(pred_rows[0].keys()))
         w.writeheader()
         w.writerows(pred_rows)
+    print("リーク", json.dumps(out["リークの数（5 回 × 5 組の合計）"], ensure_ascii=False))
     for kind in ("spatial", "spatial_point", "random"):
         print("==", kind)
         for mname, agg in out["成績"][kind].items():

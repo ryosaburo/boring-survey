@@ -12,6 +12,10 @@
              2026-12-13 の確認で、まとめる前は答え合わせの地点の 34.9% に同じ工事の孔が学習側にあった）。
   spatial_point 上の「場所で分ける」から工事のまとめを外したもの（比べるためだけに残す）。
   ランダム    地点をランダムに 5 組に分ける。5 回繰り返す（seed 0〜4）。
+  答え合わせ  福岡市内の地点（in_city=1）だけ。周りの市町の地点（in_city=0）は、組の割り当ては同じ規則で受け、
+             自分の組が答え合わせの回には学習からも外す（同じ工事・同じブロックの情報が学習に入らないように）。
+  リークの数  毎回、答え合わせの地点のうち「同じ工事の孔が学習の側にある」割合と「50 m 以内に学習の孔がある」割合を
+             数えて結果に残す（leak_stats）。前者は 0 でなければならない。
   距離の帯    答え合わせの地点から、その回の学習に使った地点（届いた地点）の中で一番近いものまでの距離。
              0〜250 m、250〜500 m、500 m〜1 km、1 km より遠い。
   成績        MAE（m）、RMSE（m）、80% 区間に本当の値が入った割合、届かなかった地点で推定が下限より浅い割合。
@@ -41,7 +45,20 @@ def load():
         r["y"] = (float(r["lat"]) - LAT0) * KY
         r["z"] = float(r["n50_depth_m"])
         r["reached"] = r["n50_reached"] == "1"
+        r["in_city"] = r.get("in_city", "1") == "1"
     return rows
+
+
+def leak_stats(rows, f, k, train_mask):
+    """答え合わせの組 k について、同じ工事の孔が学習にある割合と、50 m 以内に学習の孔がある割合。"""
+    import numpy as _np
+    from scipy.spatial.distance import cdist as _cdist
+    te = [i for i in range(len(rows)) if f[i] == k and rows[i]["in_city"]]
+    tr = _np.where(train_mask)[0]
+    proj_tr = {rows[i]["project"] for i in tr}
+    xy = _np.array([[r["x"], r["y"]] for r in rows])
+    d = _cdist(xy[te], xy[tr]).min(1) if len(te) and len(tr) else _np.array([])
+    return {"n_test": len(te), "same_project": sum(rows[i]["project"] in proj_tr for i in te), "within_50m": int((d < 0.05).sum())}
 
 
 def folds(rows, kind, seed):

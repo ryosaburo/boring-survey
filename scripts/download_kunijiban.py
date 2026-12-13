@@ -2,11 +2,13 @@
 
 福岡市オープンデータ（scripts/download.py → data/raw/）とは分けて、data/kunijiban/ に置く。
 
-使い方: python3 scripts/download_kunijiban.py
+使い方: python3 scripts/download_kunijiban.py [--around]
+  --around  福岡市の外（BBOX の中の周りの市町）の地点の XML も取る（実験で学習に足すため。2026-12-13 追加）
 出力（data/kunijiban/）:
   search.ndjson     福岡市を囲む四角（BBOX）で検索した全件（周りの市町を含む）
   geocode.json      座標 → 市区町村コード（国土地理院 逆ジオコーダ）。途中再開用のキャッシュ
   borings.csv       福岡市内（市区町村コード 40131〜40137）の地点だけの一覧
+  borings_around.csv  --around のとき、福岡市の外の地点の一覧（列は borings.csv と同じ。ward は市区町村コード）
   xml/boring/<id>.xml    ボーリング交換用データ（BED0400 など、Shift_JIS のまま保存）
   xml/soiltest/<id>.xml  土質試験結果一覧表（ST0400 など、あるものだけ）
   missing.txt       XML がある印なのに取れなかったもの
@@ -19,6 +21,7 @@
 """
 import csv
 import datetime
+import sys
 import json
 import time
 import urllib.parse
@@ -139,14 +142,29 @@ def main():
                 "has_soiltest_xml": int((r.get("soiltest_xml_url") or 0) > 0),
             })
 
+    targets = city
+    if "--around" in sys.argv:
+        around = [r for r in rows if geo[str(r["id"])]["muniCd"] not in FUKUOKA_WARDS]
+        with (OUT / "borings_around.csv").open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=fields)
+            w.writeheader()
+            for r in around:
+                g = geo[str(r["id"])]
+                w.writerow({
+                    **{k: r.get(k) for k in fields if k in r},
+                    "muniCd": g["muniCd"], "ward": g["muniCd"], "lv01Nm": g["lv01Nm"],
+                    "has_boring_xml": int((r.get("boring_xml_url") or 0) > 0),
+                    "has_soiltest_xml": int((r.get("soiltest_xml_url") or 0) > 0),
+                })
+        targets = city + around
     missing = []
-    for i, r in enumerate(city, 1):
+    for i, r in enumerate(targets, 1):
         if (r.get("boring_xml_url") or 0) > 0:
             get_xml("boring", r["id"], missing)
         if (r.get("soiltest_xml_url") or 0) > 0:
             get_xml("soiltest", r["id"], missing)
         if i % 50 == 0:
-            print(f"xml {i}/{len(city)}", flush=True)
+            print(f"xml {i}/{len(targets)}", flush=True)
     (OUT / "missing.txt").write_text("\n".join(missing) + ("\n" if missing else ""), encoding="utf-8")
 
     today = datetime.date.today().isoformat()
