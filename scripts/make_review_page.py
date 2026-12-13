@@ -10,7 +10,7 @@
 出力: data/artifacts/review_<YYYYMMDD>/index.html と img/<8>-<p>.jpg（幅 1600 px）
 
 印の位置: A 系統（文字層が正しい）だけ、pdftotext -bbox で数字の位置を取り、ページ上の割合で重ねる。
-B・C は文字層が使えないので印は付けない。
+B・C は文字層が使えないので、辻褄の合わない所だけ scripts/review_marks_manual.json（画像を見て決めた位置）で印を付ける。
 """
 import csv
 import html
@@ -156,6 +156,8 @@ def main():
     out = ROOT / "data" / "artifacts" / f"review_{date.today():%Y%m%d}"
     (out / "img").mkdir(parents=True, exist_ok=True)
     order = {"reads": 0, "cons": 1, "text": 2}
+    manual = json.loads((ROOT / "scripts" / "review_marks_manual.json").read_text(encoding="utf-8"))
+    manual.pop("_説明", None)
     cards = []
     for f in sorted(items, key=lambda f: (min(order[i["kind"]] for i in items[f]), -len(items[f]), f)):
         b = B[f]
@@ -165,6 +167,9 @@ def main():
             for v, c in it.pop("marks"):
                 for h in find(pages, v)[:4]:
                     marks.append([c, v] + h + [i])  # [色, 値, ページ, x0, y0, x1, y1, 項目の番号]
+        if f in manual:  # 文字層から位置が取れない B・C は、画像を見て決めた枠を辻褄の項目に付ける
+            ci = next(i for i, it in enumerate(items[f]) if it["kind"] == "cons")
+            marks += [["o", lab, p, x0, y0, x1, y1, ci] for lab, p, x0, y0, x1, y1 in manual[f]]
         n_pages = len(sorted(DER.glob(f"page_img/{f}-*.png")))
         used = sorted({m[2] for m in marks}) or [1]
         imgs = []
