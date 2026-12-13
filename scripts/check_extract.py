@@ -65,7 +65,8 @@ def items(d):
     for k in ("elevation_m", "total_depth_m", "groundwater_m"):
         v = d.get(k)
         if v is not None:
-            out["header"].append(f"{float(v):.2f}")
+            v = float(v)  # 標高は 3 桁で書かれることがある（+4.757m）。3 桁目があれば 3 桁で探す
+            out["header"].append(f"{v:.3f}" if abs(round(v, 3) - round(v, 2)) > 1e-9 else f"{v:.2f}")
     return out
 
 
@@ -87,6 +88,17 @@ def main():
         w = csv.DictWriter(fo, fieldnames=["file", "class", "item", "n", "match", "miss_values"])
         w.writeheader()
         w.writerows(rows)
+    # 深度（層の下端と試験の深度）が半分も見つからないファイルは、戻し方が効いていない（数字の字形が表にない）とみなし、
+    # 比べられないものとして合計から外す。打撃回数は 1 桁の数が多く偶然見つかるので、この判定には使わない。
+    dep = {}
+    for r in rows:
+        if r["item"] in ("layer_bottom_m", "spt_depth_m"):
+            d = dep.setdefault(r["file"], [0, 0])
+            d[0] += r["n"]
+            d[1] += r["match"]
+    skip = {f for f, (n, m) in dep.items() if n and m / n < 0.5}
+    print(f"比べられない（戻した文字層に深度の数字がほぼない）: {len(skip)} 件 {' '.join(sorted(skip))}")
+    rows_all, rows = rows, [r for r in rows if r["file"] not in skip]
     tot = {}
     for r in rows:
         t = tot.setdefault((r["class"], r["item"]), [0, 0])
@@ -94,6 +106,7 @@ def main():
         t[1] += r["match"]
     for k, (n, m) in tot.items():
         print(f"{k[0]} {k[1]}: {m}/{n} が文字層に存在")
+    print(f"比べたファイル: A {len({r['file'] for r in rows if r['class'] == 'A'})} 件、B {len({r['file'] for r in rows if r['class'] == 'B'})} 件")
     for r in rows:
         if r["miss_values"]:
             print(" 不一致", r["file"], r["item"], r["miss_values"])
