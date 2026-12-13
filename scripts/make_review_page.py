@@ -126,10 +126,10 @@ def main():
         b = B[f]
         pages = words(raw[f]) if b["pdf_class"] == "A" else []
         marks = []
-        for it in items[f]:
+        for i, it in enumerate(items[f]):
             for v, c in it.pop("marks"):
                 for h in find(pages, v)[:4]:
-                    marks.append([c, v] + h)
+                    marks.append([c, v] + h + [i])  # [色, 値, ページ, x0, y0, x1, y1, 項目の番号]
         n_pages = len(sorted(DER.glob(f"page_img/{f}-*.png")))
         used = sorted({m[2] for m in marks}) or [1]
         imgs = []

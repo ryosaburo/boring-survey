@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>柱状図の読み取りの確認</title>
-<meta name="claude:search" content="ボーリング柱状図の読み取り結果のうち、2 回の読み取りが食い違った所や数字の辻褄が合わない所を、柱状図の画像と並べて 1 件ずつ確かめるページ。画像の上に確かめる数字の位置の印があり、各所に正誤を付けてメモを残し、結果をまとめてコピーできる。照合表、確認リスト。">
+<meta name="claude:search" content="ボーリング柱状図の読み取り結果のうち、2 回の読み取りが食い違った所や数字の辻褄が合わない所を、柱状図の画像と並べて 1 件ずつ確かめるページ。画像の上に確かめる数字の位置の印があり、枠をクリックすると拡大して該当の項目へ移る。各所に正誤を付けてメモを残し、結果をまとめてコピーできる。照合表、確認リスト。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -47,7 +47,12 @@ textarea{width:100%;font:inherit;font-size:16px;margin-top:8px;min-height:44px;p
 .pg .in{position:relative;width:100%}
 .pg.zoom .in{width:250%}
 .pg img{display:block;width:100%;height:auto}
-.mk{position:absolute;border:2px solid;pointer-events:none}
+.mk{position:absolute;border:2px solid;cursor:pointer;padding:0;min-height:0;background:none}
+.mk:hover{border-width:3px}
+.flash{animation:fl 1.6s}
+@keyframes fl{0%,60%{outline:4px solid var(--red);outline-offset:2px}100%{outline:0 solid transparent}}
+@media(prefers-reduced-motion:reduce){.flash{animation:none;outline:3px solid var(--red)}}
+.go{font-size:13px;min-height:32px;padding:4px 10px;margin-top:6px;color:var(--red);border-color:currentColor}
 .mk.s{border-color:var(--slate);background:color-mix(in srgb,var(--slate) 18%,transparent)}
 .mk.o{border-color:var(--red);background:color-mix(in srgb,var(--red) 18%,transparent)}
 .pgl{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut);margin:0 0 6px;gap:8px}
@@ -59,7 +64,7 @@ textarea{width:100%;font:inherit;font-size:16px;margin-top:8px;min-height:44px;p
 <header class="band">
 <span class="tab">確認用</span>
 <h1>画像で確かめる所：<span id="nF"></span> 件の柱状図</h1>
-<p class="lead">今の値は Opus 5.5 の読み取りです（共有した zip と同じ）。読み取りが割れた所と辻褄の合わない所に、どれが正しいかを付けてください。画像の赤い枠は Opus の値、青い枠は Sonnet の値が PDF に印字されている位置です（文字層のある A 系統だけ）。画像をクリックすると拡大します。付けた結果はこのブラウザにだけ残るので、終わったら「結果をコピー」で貼ってください。</p>
+<p class="lead">今の値は Opus 5.5 の読み取りです（共有した zip と同じ）。読み取りが割れた所と辻褄の合わない所に、どれが正しいかを付けてください。画像の赤い枠は Opus の値、青い枠は Sonnet の値が PDF に印字されている位置です（文字層のある A 系統だけ）。枠をクリックするとその場所を拡大して左の項目へ移り、項目の「画像で見る」で枠へ移ります。画像の他の所をクリックすると拡大・縮小します。付けた結果はこのブラウザにだけ残るので、終わったら「結果をコピー」で貼ってください。</p>
 <div class="stats" id="stats"></div>
 <div class="bar"><i id="bar"></i></div>
 <nav id="nav"></nav>
@@ -94,20 +99,28 @@ function card(c){
   const its=c.items.map((it,i)=>{
     const st=S[kid(c,i)]||{};
     if(filt==='todo'&&st.v)return '';if(filt!=='all'&&filt!=='todo'&&it.kind!==filt)return '';
-    return `<div class="it${st.v?' done':''}"><div class="kind">${esc(KIND[it.kind])}</div><div class="what">${esc(it.what)}</div>
-<div class="ab"><span class="s">${esc(it.a)}</span>${it.b?' ／ <span class="o">'+esc(it.b)+'</span>':''}</div>${it.hint?'<div class="hint">'+esc(it.hint)+'</div>':''}
+    const nm=c.marks.filter(m=>m[7]===i).length;
+    return `<div class="it${st.v?' done':''}" id="it-${esc(c.id)}-${i}"><div class="kind">${esc(KIND[it.kind])}</div><div class="what">${esc(it.what)}</div>
+<div class="ab"><span class="s">${esc(it.a)}</span>${it.b?' ／ <span class="o">'+esc(it.b)+'</span>':''}</div>${it.hint?'<div class="hint">'+esc(it.hint)+'</div>':''}${nm?`<button class="go" data-go="${esc(c.id)}" data-i="${i}">画像で見る</button>`:''}
 <div class="ch">${CH[it.kind].map(o=>`<button data-k="${esc(kid(c,i))}" data-v="${esc(o)}" aria-pressed="${st.v===o}">${esc(o)}</button>`).join('')}</div>
 <textarea id="m-${esc(c.id)}-${i}" data-k="${esc(kid(c,i))}" placeholder="メモ（任意）" rows="1">${esc(st.m||'')}</textarea></div>`}).join('');
   if(!its)return '';
   const imgs=c.imgs.map(g=>{
-    const mk=c.marks.filter(m=>m[2]===g.p).map(m=>`<span class="mk ${m[0]}" title="${esc(m[1])}" style="left:${m[3]*100-0.4}%;top:${m[4]*100-0.3}%;width:${(m[5]-m[3])*100+0.8}%;height:${(m[6]-m[4])*100+0.6}%"></span>`).join('');
-    return `<div class="pgl"><span>${esc(c.id)} の ${g.p} ページ目</span><span>クリックで拡大</span></div><div class="pg"><div class="in"><img loading="lazy" src="${esc(g.src)}" alt="${esc(c.id)} の柱状図 ${g.p} ページ目">${mk}</div></div>`}).join('');
+    const mk=c.marks.filter(m=>m[2]===g.p).map(m=>`<button class="mk ${m[0]}" data-c="${esc(c.id)}" data-i="${m[7]}" aria-label="${esc(m[1])} の項目へ" title="${esc(m[1])}：クリックで拡大し、項目へ移る" style="left:${m[3]*100-0.4}%;top:${m[4]*100-0.3}%;width:${(m[5]-m[3])*100+0.8}%;height:${(m[6]-m[4])*100+0.6}%"></button>`).join('');
+    return `<div class="pgl"><span>${esc(c.id)} の ${g.p} ページ目</span><span>枠をクリックで項目へ・画像をクリックで拡大</span></div><div class="pg"><div class="in"><img loading="lazy" src="${esc(g.src)}" alt="${esc(c.id)} の柱状図 ${g.p} ページ目">${mk}</div></div>`}).join('');
   return `<article id="c-${esc(c.id)}"><div><h2>${esc(c.id)}　${esc(c.cls)} 系統</h2><div class="meta">${esc(c.survey)} ${esc(c.title)}<br><a href="${esc(c.url)}">元の PDF を開く</a></div>${its}</div><div>${imgs}</div></article>`;
 }
 function render(){stats();nav();const h=D.map(card).join('');document.getElementById('list').innerHTML=h||'<p class="empty">この条件の所はありません。</p>'}
 function toast(t){const o=document.getElementById('out');o.textContent=t;o.style.display='block';setTimeout(()=>o.style.display='none',2500)}
+function flash(el){if(!el)return;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
+function zoomTo(mk){const pg=mk.closest('.pg');if(!pg.classList.contains('zoom'))pg.classList.add('zoom');
+  const r=pg.getBoundingClientRect();pg.scrollLeft=mk.offsetLeft+mk.offsetWidth/2-r.width/2;pg.scrollTop=mk.offsetTop+mk.offsetHeight/2-r.height/2;flash(mk)}
 document.addEventListener('click',e=>{
+  const mk=e.target.closest('.mk');
+  if(mk){zoomTo(mk);const it=document.getElementById('it-'+mk.dataset.c+'-'+mk.dataset.i);if(it){it.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});flash(it)}return}
   const b=e.target.closest('button');
+  if(b?.dataset.go){const art=document.getElementById('c-'+b.dataset.go);const m=[...art.querySelectorAll('.mk')].filter(x=>x.dataset.i===b.dataset.i);
+    if(m.length){const t=m.find(x=>x.classList.contains('o'))||m[0];t.closest('.pg').scrollIntoView({block:'nearest'});zoomTo(t)}return}
   if(b?.dataset.f){filt=b.dataset.f;render();return}
   if(b?.dataset.k){const k=b.dataset.k;S[k]=S[k]||{};S[k].v=S[k].v===b.dataset.v?'':b.dataset.v;S[k].t=new Date().toLocaleString('ja-JP');save();
     const box=b.closest('.it');box.querySelectorAll('.ch button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===S[k].v));box.classList.toggle('done',!!S[k].v);stats();return}
