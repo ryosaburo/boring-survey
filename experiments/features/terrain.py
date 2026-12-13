@@ -1,6 +1,6 @@
 """実験 3：地点ごとに地形の特徴を作る（国土地理院の地形分類と 5 m 標高から）。
 
-使い方: uv run python scripts/make_terrain_features.py   （先に scripts/fetch_gsi_tiles.py）
+使い方: uv run python experiments/features/terrain.py   （先に experiments/features/fetch_gsi_tiles.py）
 入力:   data/derived/sites.csv、data/gsi/tiles/、data/gsi/lfc_codes.json
 出力:   data/derived/terrain_features.csv（site と下の列）、data/derived/terrain_features_summary.json
 
@@ -32,7 +32,7 @@ from PIL import Image
 from shapely.geometry import Point, shape
 from shapely.strtree import STRtree
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 T = ROOT / "data" / "gsi" / "tiles"
 CODES = json.loads((ROOT / "data" / "gsi" / "lfc_codes.json").read_text(encoding="utf-8"))
 KX = 111.32 * math.cos(math.radians(33.6))

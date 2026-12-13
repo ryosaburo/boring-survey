@@ -1,6 +1,6 @@
-"""実験 2・3 の結果（docs/exp2_3_results.md）を、方法ごとの MAE の図と一緒に 1 枚の HTML にする。
+"""実験 2・3 の結果（experiments/reports/exp2_3_results.md）を、方法ごとの MAE の図と一緒に 1 枚の HTML にする。
 
-使い方: uv run python scripts/make_exp23_page.py   （先に scripts/compare_exp.py）
+使い方: uv run python experiments/reports/make_exp23_page.py
 出力:   data/artifacts/exp23/index.html
 
 図の主張: 地形を足した LightGBM は、調査地点から 1 km より遠い土地で誤差が最も小さい。
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import markdown
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def panel(res, group, x0, w, title, n):
@@ -52,7 +52,7 @@ def main():
     res, n = c["MAE"], c["答え合わせの数（5 回の平均）"]
     best = res["LightGBM ＋地形（周りも）"]
     ref = res["クリギング（市内だけで学習）"]
-    md = (ROOT / "docs" / "exp2_3_results.md").read_text(encoding="utf-8")
+    md = (ROOT / "experiments" / "reports" / "exp2_3_results.md").read_text(encoding="utf-8")
     body = markdown.markdown(md.split("\n", 2)[2], extensions=["tables"])
     body = body.replace("<table>", '<div class="scroll"><table>').replace("</table>", "</table></div>")
     tpl = (ROOT / "scripts" / "plan_page.html").read_text(encoding="utf-8")

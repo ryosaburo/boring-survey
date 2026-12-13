@@ -1,6 +1,6 @@
-"""実験 1 の結果（docs/exp1_results.md）を、距離の帯ごとの MAE の図と一緒に 1 枚の HTML にする。
+"""実験 1 の結果（experiments/reports/exp1_results.md）を、距離の帯ごとの MAE の図と一緒に 1 枚の HTML にする。
 
-使い方: python3 scripts/make_exp1_page.py   （先に scripts/exp1_baselines.py）
+使い方: uv run python experiments/reports/make_exp1_page.py
 出力:   data/artifacts/exp1/index.html
 
 図の主張: 近くの地点を使う方法は中央値より誤差が小さいが、1 km より遠い土地では差が縮む。
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import markdown
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 METH = [("全体の中央値", "m0"), ("最寄りの地点", "m1"), ("距離の重み付き平均", "m2"), ("クリギング", "m3")]
 
 
@@ -47,7 +47,7 @@ def main():
     d = json.loads((ROOT / "data" / "derived" / "exp1_results.json").read_text(encoding="utf-8"))
     res = d["成績"]["spatial"]
     bands = [b for b in res["クリギング"] if b != "全体"]
-    md = (ROOT / "docs" / "exp1_results.md").read_text(encoding="utf-8")
+    md = (ROOT / "experiments" / "reports" / "exp1_results.md").read_text(encoding="utf-8")
     body = markdown.markdown(md.split("\n", 2)[2], extensions=["tables"])
     body = body.replace("<table>", '<div class="scroll"><table>').replace("</table>", "</table></div>")
     tpl = (ROOT / "scripts" / "plan_page.html").read_text(encoding="utf-8")

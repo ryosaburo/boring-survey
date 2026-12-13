@@ -65,9 +65,11 @@ Python の環境は uv で作る（Python 3.12。使うライブラリは `pypro
 
 ```sh
 uv sync                                    # 環境を作る（.venv/）
-uv run python scripts/build_dataset.py     # 実験 0：学習用の表
-uv run python scripts/exp1_baselines.py    # 実験 1：基準の方法
+uv run python scripts/build_dataset.py     # E00：学習用の表
+uv run python experiments/E01_baselines/run.py   # E01：基準の方法
 ```
+
+推定の実験は `experiments/` に番号（E00、E01、…）で置く。決まりは `experiments/README.md`、台帳は `experiments/LEDGER.md`。
 
 ## 出典・ライセンス
 

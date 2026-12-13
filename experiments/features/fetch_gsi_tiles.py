@@ -1,6 +1,6 @@
 """地点のまわりの国土地理院のタイル（地形分類と 5 m 標高）を取ってくる（実験 3 の入力）。
 
-使い方: uv run python scripts/fetch_gsi_tiles.py   （先に scripts/build_dataset.py）
+使い方: uv run python experiments/features/fetch_gsi_tiles.py   （先に scripts/build_dataset.py）
 入力:   data/derived/sites.csv（位置のある地点すべて。福岡市の外の地点も含む）
 出力:   data/gsi/tiles/<layer>/<z>/<x>/<y>.<ext>（取ったタイルをそのまま保存。取得済みは飛ばす）
         data/gsi/SOURCE.txt
@@ -19,7 +19,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "data" / "gsi"
 UA = {"User-Agent": "boring-survey-downloader"}
 URL = "https://cyberjapandata.gsi.go.jp/xyz/{layer}/{z}/{x}/{y}.{ext}"

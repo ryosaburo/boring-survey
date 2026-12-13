@@ -1,7 +1,7 @@
 """産総研「福岡平野の第四系の地下地質構造と警固断層」（木村ほか 2013、海陸シームレス地質情報集 S-3）の付録 1
 （モデル作成に利用したボーリングデータリスト、data/gsj/GSJ_DGM_S3_2013_05_b.pdf）を CSV にする。
 
-使い方: uv run python scripts/parse_gsj_strata.py
+使い方: uv run python experiments/features/gsj_strata.py
 出力:   data/gsj/strata_2013.csv（1 行 = 1 孔。各層の基底面標高（m）とコード（0: ちょうど、-1: それより深い））
         data/derived/gsj_strata_check.json（福岡市の柱状図と 30 m 以内で重なる孔での、支持層の深さとの比べ）
 ライセンス: 政府標準利用規約 第 2.0 版（出典を書けば使える）。
@@ -16,7 +16,11 @@ import re
 
 import pdfplumber
 
-from exp_common import D, ROOT
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from common import D, ROOT  # noqa: E402
 
 LAYERS = ["盛土", "沖積層", "大坪砂礫層", "阿蘇4火砕流", "須崎層", "須崎層上部層", "須崎層下部層", "仲原礫層", "第三系堆積岩", "花崗岩"]
 # 数字は右寄せなので、語の右端（x1）で列を決める。境目は 1 ページ目の見出しの位置から決めた。

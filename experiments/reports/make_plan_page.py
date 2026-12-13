@@ -1,4 +1,4 @@
-"""実験計画（docs/experiment_plan.md）を、距離の帯ごとの面積の図と一緒に 1 枚の HTML にする。
+"""実験計画（experiments/PLAN.md）を、距離の帯ごとの面積の図と一緒に 1 枚の HTML にする。
 
 使い方: python3 scripts/make_experiment_page.py   （先に scripts/plan_stats.py）
 出力:   data/artifacts/experiment_plan/index.html
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import markdown
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def bands(cov):
@@ -41,7 +41,7 @@ def main():
     st = json.loads((ROOT / "data" / "derived" / "plan_stats.json").read_text(encoding="utf-8"))
     rows = bands(st["cover_both"])
     far = rows[-1][1]
-    md = (ROOT / "docs" / "experiment_plan.md").read_text(encoding="utf-8")
+    md = (ROOT / "experiments" / "PLAN.md").read_text(encoding="utf-8")
     nexp = sum(1 for l in md.splitlines() if l.startswith("### 実験 ")) - 1  # 実験 0（データをそろえる）を除く
     body = markdown.markdown(md.split("\n", 2)[2], extensions=["tables"])
     body = body.replace("<table>", '<div class="scroll"><table>').replace("</table>", "</table></div>")
