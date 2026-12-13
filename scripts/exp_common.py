@@ -1,0 +1,82 @@
+"""実験 1 以降で共通に使う：学習用の表の読み込み、交差検証の分け方、距離の帯、成績の数え方。
+
+定義（docs/experiment_plan.md の「評価のしかた」）:
+  使う地点   sites.csv の use=1。EXCLUDE_FLAG_ELEV=True のときは flag_elev=1（孔口標高と DEM の差が 5 m 以上）も外す
+             （2026-12-13 ユーザーの指示「一旦それは外して進めてみて」）。
+  目的の値   n50_depth_m（N 値 50 以上が初めて出た試験の深度、m）。
+             支持層に届いた地点（n50_reached=1）だけを学習と誤差の計算に使う。
+             届かなかった地点は答え合わせの側にだけ置き、「推定が下限（掘った深さ）より浅くなった割合」を数える。
+  場所で分ける 1 km 四方のブロックに分け、ブロックを 5 組に分ける（ブロックの起点と組の割り当ては乱数）。
+             起点を変えて 5 回繰り返す（seed 0〜4）。
+  ランダム    地点をランダムに 5 組に分ける。5 回繰り返す（seed 0〜4）。
+  距離の帯    答え合わせの地点から、その回の学習に使った地点（届いた地点）の中で一番近いものまでの距離。
+             0〜250 m、250〜500 m、500 m〜1 km、1 km より遠い。
+  成績        MAE（m）、RMSE（m）、80% 区間に本当の値が入った割合、届かなかった地点で推定が下限より浅い割合。
+"""
+import csv
+import math
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+D = ROOT / "data" / "derived"
+KX = 111.32 * math.cos(math.radians(33.6))  # km / 度（経度）
+KY = 110.95
+LAT0, LON0 = 33.6, 130.4
+EXCLUDE_FLAG_ELEV = True
+BANDS = [(0, 0.25, "0〜250 m"), (0.25, 0.5, "250〜500 m"), (0.5, 1.0, "500 m〜1 km"), (1.0, 1e9, "1 km より遠い")]
+N_FOLD, N_REP = 5, 5
+
+
+def load():
+    rows = [r for r in csv.DictReader((D / "sites.csv").open(encoding="utf-8")) if r["use"] == "1"]
+    if EXCLUDE_FLAG_ELEV:
+        rows = [r for r in rows if r["flag_elev"] != "1"]
+    for r in rows:
+        r["x"] = (float(r["lon"]) - LON0) * KX
+        r["y"] = (float(r["lat"]) - LAT0) * KY
+        r["z"] = float(r["n50_depth_m"])
+        r["reached"] = r["n50_reached"] == "1"
+    return rows
+
+
+def folds(rows, kind, seed):
+    """各地点の組の番号（0〜4）を返す。"""
+    rng = np.random.default_rng(seed)
+    if kind == "random":
+        f = np.arange(len(rows)) % N_FOLD
+        rng.shuffle(f)
+        return f
+    ox, oy = rng.uniform(0, 1, 2)
+    keys = [(math.floor(r["x"] + ox), math.floor(r["y"] + oy)) for r in rows]
+    blocks = sorted(set(keys))
+    assign = rng.permutation(len(blocks)) % N_FOLD
+    m = dict(zip(blocks, assign))
+    return np.array([m[k] for k in keys])
+
+
+def band_of(d):
+    for lo, hi, name in BANDS:
+        if lo <= d < hi:
+            return name
+    return BANDS[-1][2]
+
+
+def summarize(preds):
+    """preds: dict のリスト（z, pred, lo, hi, reached, band）。帯ごとと全体の成績を返す。"""
+    out = {}
+    for name in ["全体"] + [b[2] for b in BANDS]:
+        p = [q for q in preds if name == "全体" or q["band"] == name]
+        r = [q for q in p if q["reached"]]
+        c = [q for q in p if not q["reached"]]
+        e = np.array([q["pred"] - q["z"] for q in r])
+        out[name] = {
+            "答え合わせの数（届いた）": len(r),
+            "MAE": round(float(np.mean(np.abs(e))), 3) if len(r) else None,
+            "RMSE": round(float(np.sqrt(np.mean(e ** 2))), 3) if len(r) else None,
+            "80% 区間に入った割合": round(float(np.mean([q["lo"] <= q["z"] <= q["hi"] for q in r])), 3) if len(r) else None,
+            "届かなかった数": len(c),
+            "届かなかった地点で下限より浅い割合": round(float(np.mean([q["pred"] < q["z"] for q in c])), 3) if c else None,
+        }
+    return out
