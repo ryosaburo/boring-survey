@@ -22,7 +22,7 @@ CSV は Excel で開けるよう BOM 付きの UTF-8。
 福岡市オープンデータの柱状図 PDF（1 地点 = 1 PDF）を 300 dpi の画像にし、Claude が画像だけを見て読み取った。
 PDF の文字層は読み取りに使っていない（確かめるためだけに使った）。
 
-- 読み取ったモデル: Claude Opus 5.5 が {s[model][claude-opus-5-5]} 件、Claude Sonnet 5.5 が {s[model][claude-sonnet-5-5]} 件（read_by の欄）
+- 読み取ったモデル: Claude Opus 5.5 が {s[model][claude-opus-5-5]} 件、Claude Sonnet 5.5 が {s[model][claude-sonnet-5-5]} 件（read_by の欄）。はじめ Sonnet 5.5 で読んだ A の 91 件は Opus 5.5 で読み直して置き換えた（Sonnet の 1 組が試験の深度を 0.70 m ずらして記録し、50 回打ち止めの試験で最後の区間の打撃回数を落としていたため。比べ方は scripts/compare_reads.py）
 - PDF の系統: A = 文字層が正しい、B = 文字層が化けている、C = スキャン画像で文字層がない
 
 ## どこまで確かめたか（check の欄）

@@ -4,7 +4,8 @@
 入力:
   data/derived/claude_extract/*.json     1 件 1 ファイルの読み取り結果
   data/derived/city_points.csv           元の PDF の URL・系統・年度・位置（文字層／住所検索）
-  data/derived/read_queue_sonnet.csv     Sonnet 5.5 で読んだもの（ここにないものは Opus 5.5）
+  data/derived/read_queue_sonnet.csv     Sonnet 5.5 で読んだもの。ただし data/derived/claude_extract_opus2/ に
+                                         Opus 5.5 の読み直しがあるものは Opus 5.5（claude_extract に読み直しを入れてある）
   data/derived/extract_check.csv         文字層との突き合わせ（A・B）
   data/derived/consistency_check.csv     辻褄の検査
 出力: data/artifacts/release_<日付>/ と同名の .zip
@@ -64,6 +65,7 @@ def main():
     pts = {r["filename"][:8]: r for r in csv.DictReader((DER / "city_points.csv").open(encoding="utf-8"))}
     sonnet = {r["file"][:8] for r in csv.DictReader((DER / "read_queue_sonnet.csv").open(encoding="utf-8"))} \
         if (DER / "read_queue_sonnet.csv").exists() else set()
+    sonnet -= {p.stem for p in (DER / "claude_extract_opus2").glob("*.json")}
     text, cons = load_checks()
 
     out = []
