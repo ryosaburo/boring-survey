@@ -101,12 +101,47 @@ def main():
             what, mk = f"{LABEL[r['item']]}（深度 {k} m の試験）", [(k, "o")]
         items[f].append({"kind": "reads", "what": what, "a": f"Sonnet: {a}", "b": f"Opus: {b}", "hint": "", "marks": mk})
 
+    # 辻褄の合わない所: 何が合わないかを言葉にし、系統ごとに読み違いの見込みを添える
+    cls_hint = {"C": "スキャン画像で、照合できる文字がない。読み違いの見込みが一番高い",
+                "B": "文字層が化けていて、照合が一部しかできていない",
+                "A": "数字はどれも PDF の文字にあった。PDF 自体がそう書いている見込みが高い"}
+    reader_note = {}  # 読み手が報告に書いたこと（scripts/read_prompt*.md の最後の報告から写した）
+    for f, t in (("c05548ab", "読み手の報告：表題欄の掘った深さは 11.00 m、柱状図は 11.34 m まで"),
+                 ("dc2416da", "読み手の報告：4.60〜7.70 m に境目の深度が印字されていない層が 4 つあり、深度を空欄にした"),
+                 ("6f7c9dfe", "読み手の報告：40 cm で換算した N 値で、PDF のとおり"),
+                 ("e646e626", "この試験は Sonnet の N 値が 5 で、読み取りも割れている"),
+                 ("abb0e92f", "最初の区間の 0 は自沈かもしれない")):
+        reader_note[f] = t
     for r in csv.DictReader((DER / "consistency_check.csv").open(encoding="utf-8")):
         if not r["bad"]:
             continue
-        vals = re.findall(r"\d+\.\d+", r["bad"])
-        items[r["file"]].append({"kind": "cons", "what": CHECK.get(r["check"], r["check"]), "a": r["bad"], "b": "",
-                                 "hint": "", "marks": [(f"{float(v):.2f}", "o") for v in vals[:4]]})
+        f, bad = r["file"], r["bad"]
+        vals = re.findall(r"\d+\.\d+", bad)
+        what, a = CHECK.get(r["check"], r["check"]), bad
+        if r["check"] == "spt_sum":
+            parts = []
+            for d, bl, n in re.findall(r"([\d.]+):\[([^\]]*)\]=([\d.]+)", bad):
+                xs = [int(x) for x in bl.split(",")]
+                parts.append(f"{float(d):.2f} m の試験：打撃回数 {'・'.join(map(str, xs))}（計 {sum(xs)}）なのに N 値 {n}")
+            a = "／".join(parts)
+            look = "打撃回数か N 値のどちらかの読み違いか、PDF がそう書いているか"
+        elif r["check"] == "layer_to_total":
+            x, y = bad.split("/")
+            a = f"最後の層の下端 {x} m、掘った深さ {y} m"
+            look = "どちらかの読み違いか、PDF がそう書いているか"
+        elif r["check"] == "layer_contiguous":
+            x, y = bad.split("/")
+            a = f"層の下端 {x} m の次の層が {y} m から始まる"
+            look = "間の層が抜けていないか"
+        elif r["check"] == "spt_increasing":
+            x, y = bad.split("->")
+            a = f"試験の深度が {x} m の次に {y} m と浅くなる"
+            look = f"{y} は別の数字の読み違いか"
+        else:
+            look = ""
+        hint = "見ること：" + look + "。" + cls_hint[B[f]["pdf_class"]] + (f"。{reader_note[f]}" if f in reader_note else "")
+        items[f].append({"kind": "cons", "what": what, "a": a, "b": "", "hint": hint,
+                         "marks": [(f"{float(v):.2f}", "o") for v in vals[:4]]})
 
     skip = set()
     for r in csv.DictReader((DER / "extract_check.csv").open(encoding="utf-8")):

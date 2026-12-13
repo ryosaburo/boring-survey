@@ -79,7 +79,9 @@ const KEY='boring-review-20261213';
 const KIND={reads:'2 回の読み取りが違う',cons:'辻褄が合わない',text:'PDF の文字にない'};
 const CH={reads:['Opus が正しい','Sonnet が正しい','どちらも違う'],cons:['PDF のとおり','読み取りが違う'],text:['PDF のとおり','読み取りが違う']};
 let S={};try{S=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
-let filt='all';
+const F=['all','reads','cons','text','todo'];
+let filt=F.includes(location.hash.slice(1))?location.hash.slice(1):'all';
+const CO={C:0,B:1,A:2};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const kid=(c,i)=>c.id+'#'+i;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -101,7 +103,7 @@ function card(c){
     if(filt==='todo'&&st.v)return '';if(filt!=='all'&&filt!=='todo'&&it.kind!==filt)return '';
     const nm=c.marks.filter(m=>m[7]===i).length;
     return `<div class="it${st.v?' done':''}" id="it-${esc(c.id)}-${i}"><div class="kind">${esc(KIND[it.kind])}</div><div class="what">${esc(it.what)}</div>
-<div class="ab"><span class="s">${esc(it.a)}</span>${it.b?' ／ <span class="o">'+esc(it.b)+'</span>':''}</div>${it.hint?'<div class="hint">'+esc(it.hint)+'</div>':''}${nm?`<button class="go" data-go="${esc(c.id)}" data-i="${i}">画像で見る</button>`:''}
+<div class="ab"><span class="${it.kind==='reads'?'s':''}">${esc(it.a)}</span>${it.b?' ／ <span class="o">'+esc(it.b)+'</span>':''}</div>${it.hint?'<div class="hint">'+esc(it.hint)+'</div>':''}${nm?`<button class="go" data-go="${esc(c.id)}" data-i="${i}">画像で見る</button>`:''}
 <div class="ch">${CH[it.kind].map(o=>`<button data-k="${esc(kid(c,i))}" data-v="${esc(o)}" aria-pressed="${st.v===o}">${esc(o)}</button>`).join('')}</div>
 <textarea id="m-${esc(c.id)}-${i}" data-k="${esc(kid(c,i))}" placeholder="メモ（任意）" rows="1">${esc(st.m||'')}</textarea></div>`}).join('');
   if(!its)return '';
@@ -110,7 +112,7 @@ function card(c){
     return `<div class="pgl"><span>${esc(c.id)} の ${g.p} ページ目</span><span>枠をクリックで項目へ・画像をクリックで拡大</span></div><div class="pg"><div class="in"><img loading="lazy" src="${esc(g.src)}" alt="${esc(c.id)} の柱状図 ${g.p} ページ目">${mk}</div></div>`}).join('');
   return `<article id="c-${esc(c.id)}"><div><h2>${esc(c.id)}　${esc(c.cls)} 系統</h2><div class="meta">${esc(c.survey)} ${esc(c.title)}<br><a href="${esc(c.url)}">元の PDF を開く</a></div>${its}</div><div>${imgs}</div></article>`;
 }
-function render(){stats();nav();const h=D.map(card).join('');document.getElementById('list').innerHTML=h||'<p class="empty">この条件の所はありません。</p>'}
+function render(){stats();nav();const L=filt==='cons'?[...D].sort((x,y)=>CO[x.cls]-CO[y.cls]):D;const h=(filt==='cons'?'<p class="lead">数字の辻褄が合わない所を、読み違いの見込みが高い順（C スキャン画像 → B 文字化け → A）に並べています。「PDF のとおり」なら直しません。「読み取りが違う」なら、正しい値をメモに書いてください。</p>':'')+L.map(card).join('');document.getElementById('list').innerHTML=h||'<p class="empty">この条件の所はありません。</p>'}
 function toast(t){const o=document.getElementById('out');o.textContent=t;o.style.display='block';setTimeout(()=>o.style.display='none',2500)}
 function flash(el){if(!el)return;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
 function zoomTo(mk){const pg=mk.closest('.pg');if(!pg.classList.contains('zoom'))pg.classList.add('zoom');
@@ -121,7 +123,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(b?.dataset.go){const art=document.getElementById('c-'+b.dataset.go);const m=[...art.querySelectorAll('.mk')].filter(x=>x.dataset.i===b.dataset.i);
     if(m.length){const t=m.find(x=>x.classList.contains('o'))||m[0];t.closest('.pg').scrollIntoView({block:'nearest'});zoomTo(t)}return}
-  if(b?.dataset.f){filt=b.dataset.f;render();return}
+  if(b?.dataset.f){filt=b.dataset.f;try{history.replaceState(null,'',filt==='all'?location.pathname+location.search:'#'+filt)}catch(_){location.hash=filt};render();return}
   if(b?.dataset.k){const k=b.dataset.k;S[k]=S[k]||{};S[k].v=S[k].v===b.dataset.v?'':b.dataset.v;S[k].t=new Date().toLocaleString('ja-JP');save();
     const box=b.closest('.it');box.querySelectorAll('.ch button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===S[k].v));box.classList.toggle('done',!!S[k].v);stats();return}
   if(b?.id==='copy'){
@@ -132,6 +134,7 @@ document.addEventListener('click',e=>{
     pg.classList.toggle('zoom');pg.scrollLeft=fx*pg.scrollWidth-r.width/2;pg.scrollTop=fy*pg.scrollHeight-r.height/2}
 });
 document.addEventListener('input',e=>{const k=e.target.dataset?.k;if(!k)return;S[k]=S[k]||{};S[k].m=e.target.value;save()});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(F.includes(h)&&h!==filt){filt=h;render()}});
 render();
 }
 </script>
