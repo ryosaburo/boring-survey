@@ -10,6 +10,9 @@
   （exp1_citytrain_preds.csv の dmin_km。周りの市町の地点を足しても帯が動かないようにするため）。
   各方法の MAE を回（seed）ごとに出し、5 回の平均と標準偏差を出す。基準（クリギング、福岡市内だけで学習）との差も
   回ごとに出し、平均と標準偏差と「5 回のうち下がった回数」を数える。
+面積で重み付けした MAE: 帯ごとの MAE（5 回の平均）を、福岡市の面積のうちその帯に入る割合で重み付けして足す。
+  割合は plan_stats.json の cover_both（福岡市の柱状図と KuniJiban の市内の地点からの距離。100 m 格子）の差。
+  答え合わせの帯は学習の組の地点からの距離なので、面積の帯と定義が完全には同じでない（目安の値）。
 """
 import csv
 import json
@@ -64,10 +67,15 @@ def main():
             out["基準との差（基準 − 方法、正なら方法のほうが小さい）"][name] = {
                 g: {"平均": round(np.mean(d), 3), "標準偏差": round(np.std(d), 3), "下がった回数": int(sum(x > 0 for x in d))}
                 for g in groups for d in [[mae[REF][(g, s)] - mae[name][(g, s)] for s in range(5)]]}
+    st = json.loads((D / "plan_stats.json").read_text(encoding="utf-8"))["cover_both"]
+    share = [st["250m"], st["500m"] - st["250m"], st["1000m"] - st["500m"], 1 - st["1000m"]]
+    out["面積の割合（帯の順）"] = [round(x, 3) for x in share]
+    out["面積で重み付けした MAE"] = {name: round(sum(w * out["MAE"][name][b[2]]["平均"] for w, b in zip(share, BANDS)), 3) for name in preds}
     (D / "compare_spatial.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print("数", n)
     for name in preds:
         print(f"{name:24s}", "  ".join(f"{g}:{out['MAE'][name][g]['平均']:.2f}" for g in groups))
+    print("面積で重み付けした MAE", out["面積で重み付けした MAE"])
     for name, v in out["基準との差（基準 − 方法、正なら方法のほうが小さい）"].items():
         print(f"差 {name:22s}", "  ".join(f"{g}:{v[g]['平均']:+.2f}±{v[g]['標準偏差']:.2f}({v[g]['下がった回数']}/5)" for g in groups))
 
