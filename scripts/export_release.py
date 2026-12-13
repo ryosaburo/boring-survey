@@ -105,6 +105,8 @@ def main():
             "elevation_m": d.get("elevation_m"), "elevation_text": d.get("elevation_text"),
             "elevation_is_local_benchmark": any(k in et.upper() for k in ("KBM", "仮", "BM")) and "TP" not in et.upper(),
             "total_depth_m": d.get("total_depth_m"),
+            # 本体で土の種類が書いてある一番深い所（層の下端の最大）。表題欄の総掘進長と違う柱状図がある
+            "layers_bottom_m": max((L["bottom_m"] for L in d.get("layers") or [] if L.get("bottom_m") is not None), default=None),
             "groundwater_m": d.get("groundwater_m"), "groundwater_text": d.get("groundwater_text"),
             "layers": d.get("layers") or [],
             "spt": d.get("spt") or [],
@@ -127,7 +129,7 @@ def main():
 
     flat = ["id", "source_title", "fiscal_year", "pdf_class", "survey_name", "boring_name", "location_text",
             "lat", "lon", "latlon_source", "survey_period", "client", "contractor", "elevation_m", "elevation_text",
-            "elevation_is_local_benchmark", "total_depth_m", "groundwater_m", "groundwater_text",
+            "elevation_is_local_benchmark", "total_depth_m", "layers_bottom_m", "groundwater_m", "groundwater_text",
             "read_by", "check", "low_confidence", "source_url"]
     with (rel / "boreholes.csv").open("w", encoding="utf-8-sig", newline="") as fo:
         w = csv.DictWriter(fo, fieldnames=flat + ["n_layers", "n_spt"])
@@ -156,6 +158,8 @@ def main():
         "cls": {c: cnt(lambda b, c=c: b["pdf_class"] == c) for c in "ABC"},
         "check": {k: cnt(lambda b, k=k: b["check"] == k) for k in ("text_match", "text_partial", "consistency_only")},
         "low": cnt(lambda b: b["low_confidence"]),
+        "depth_diff": cnt(lambda b: b["total_depth_m"] is not None and b["layers_bottom_m"] is not None
+                          and abs(b["total_depth_m"] - b["layers_bottom_m"]) > 0.005),
         "loc": {(k or "none"): cnt(lambda b, k=k: b["latlon_source"] == k) for k in ("sheet", "pdf_text", "address_gsi", None)},
         "model": {k: cnt(lambda b, k=k: b["read_by"] == k) for k in ("claude-opus-5-5", "claude-sonnet-5-5")},
         "layers": sum(len(b["layers"]) for b in out),

@@ -5,6 +5,7 @@
   spt[].blows_10cm に文字列（"21/5" など、10 cm に満たない区間の表記）が入っているとき、
   blows_10cm を null にして、表記を note の先頭に「打撃回数の表記: 17, 12, 21/5」として残す
   （read_prompt.md の決まり: 10 cm ごとでない記録は blows_10cm を空にし note に書く）。
+  spt の並びが深度の順でないとき、深度の順に並べ替える（試験の値は変えない）。
 直したファイルと行の数を標準出力に出す。何度かけても同じ結果になる。
 """
 import json
@@ -25,6 +26,10 @@ def main():
                 s["note"] = f"打撃回数の表記: {written}" + (f"。{s['note']}" if s.get("note") else "")
                 s["blows_10cm"] = None
                 hit += 1
+        spt = d.get("spt") or []
+        if all(s.get("depth_m") is not None for s in spt) and spt != sorted(spt, key=lambda s: s["depth_m"]):
+            d["spt"] = sorted(spt, key=lambda s: s["depth_m"])
+            hit += 1
         if hit:
             f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
             nf += 1
