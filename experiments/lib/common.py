@@ -144,3 +144,26 @@ def aggregate(per_seed):
             vals = [s[band][metric] for s in seeds if s[band][metric] is not None]
             agg[band][metric] = {"平均": round(float(np.mean(vals)), 3), "標準偏差": round(float(np.std(vals)), 3)} if vals else None
     return agg
+
+
+def city_grid(step_km=0.25):
+    """地図用の格子の点：福岡市の 7 区のどれかに入る、step_km 間隔の点（x, y は LAT0・LON0 からの km）。
+    返り値は (lat, lon, ward の番号) の配列。地図のページ（experiments/reports/predict_map.py）とタイルの取得で使う。"""
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+    W = wards()
+    city = unary_union([g for _, g in W])
+    lon0, lat0, lon1, lat1 = city.bounds
+    x0, y0 = xy_of(lon0, lat0)
+    x1, y1 = xy_of(lon1, lat1)
+    xs = np.arange(np.floor(x0 / step_km) * step_km, x1 + step_km, step_km)
+    ys = np.arange(np.floor(y0 / step_km) * step_km, y1 + step_km, step_km)
+    out = []
+    for y in ys:
+        for x in xs:
+            lon, lat = LON0 + x / KX, LAT0 + y / KY
+            pt = Point(lon, lat)
+            if not city.contains(pt):
+                continue
+            out.append((lat, lon, next(i for i, (_, g) in enumerate(W) if g.contains(pt) or g.touches(pt))))
+    return np.array(out)

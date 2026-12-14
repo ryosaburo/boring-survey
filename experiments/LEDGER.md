@@ -1,6 +1,7 @@
 # 実験の台帳
 
 ページ：https://claude.ai/artifact/SFqujzLvdRPiC1EjvcwgxX（`reports/make_ledger_page.py` で作る）。決まりは `README.md`。MAE（m）は、場所と工事で分けた交差検証（spatial、5 回の平均）で、答え合わせは福岡市内で支持層に届いた地点（各回 709 地点）。「遠い」は学習の福岡市内の地点から 1 km より遠い帯（各回 144 地点）。「面積」は帯ごとの MAE を福岡市の面積の割合で重み付けした値。「区」は区ごとに分けた交差検証（7 区を合わせた 673 地点）。数は `reports/compare_all_spatial.json`、`compare_all_ward.json`、`interval_all_spatial.json`（`lib/compare.py`、`lib/interval_check.py`）から取った。
+地図のページ：https://claude.ai/artifact/8pTcYA8hM3iPgSxwweBENZ（今のいちばんを全地点で学習し、市内の 250 m 格子に当てた推定と、地点ごとの交差検証の誤差。`reports/predict_map.py` → `reports/make_map_page.py`。数は `reports/map_page_numbers.json`）。
 
 ## 今のいちばん（2026-12-14）
 

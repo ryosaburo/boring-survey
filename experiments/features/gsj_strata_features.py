@@ -50,38 +50,45 @@ def surfaces(G):
     return vals
 
 
+def features(G, gxy, sxy, selev, R):
+    """地点（sxy: km、selev: 孔口標高）ごとに、R km 以内の産総研の孔を除いて層の特徴を作る。地図用の格子の点にも使う。"""
+    V = surfaces(G)
+    tree = cKDTree(gxy)
+    dd, ii = tree.query(sxy, k=200)
+    rows, n_excl = [], 0
+    for s in range(len(sxy)):
+        ok = dd[s] > R
+        n_excl += int((~ok).sum())
+        d, i = dd[s][ok], ii[s][ok]
+        row = {}
+        for key, _ in SURF:
+            v, c = V[key]
+            has = ~np.isnan(v[i])
+            i_h = i[has][:K]
+            exact = c[i] == 0
+            d0, i0 = d[exact & has][:K], i[exact & has][:K]
+            if len(i0):
+                w = 1 / np.maximum(d0, 0.01) ** 2
+                row[f"gs_{key}_depth"] = round(float(selev[s] - (w * v[i0]).sum() / w.sum()), 3)
+                row[f"gs_{key}_d1"] = round(float(d0[0]), 4)
+            else:
+                row[f"gs_{key}_depth"], row[f"gs_{key}_d1"] = "", ""
+            row[f"gs_{key}_cens"] = round(float(np.mean(c[i_h] == -1)), 3) if len(i_h) else ""
+        row["gs_n500"] = int((d < 0.5).sum())
+        rows.append(row)
+    return rows, n_excl
+
+
 def main():
     G = list(csv.DictReader((ROOT / "data" / "gsj" / "strata_2013.csv").open(encoding="utf-8")))
     S = [r for r in csv.DictReader((D / "sites.csv").open(encoding="utf-8")) if r["lat"]]
     gxy = np.array([[(float(g["lon"]) - LON0) * KX, (float(g["lat"]) - LAT0) * KY] for g in G])
     sxy = np.array([[(float(r["lon"]) - LON0) * KX, (float(r["lat"]) - LAT0) * KY] for r in S])
     selev = np.array([float(r["elev_m"]) if r["elev_m"] != "" else (float(r["dem_m"]) if r["dem_m"] != "" else np.nan) for r in S])
-    V = surfaces(G)
-    tree = cKDTree(gxy)
     summary = {"定義": __doc__.strip(), "産総研の孔": len(G), "地点": len(S)}
     for R in (0.02, 0.2):
-        dd, ii = tree.query(sxy, k=200)
-        rows, n_excl = [], 0
-        for s in range(len(S)):
-            ok = dd[s] > R
-            n_excl += int((~ok).sum())
-            d, i = dd[s][ok], ii[s][ok]
-            row = {"site": S[s]["site"]}
-            for key, _ in SURF:
-                v, c = V[key]
-                has = ~np.isnan(v[i])
-                d_h, i_h = d[has][:K], i[has][:K]
-                exact = c[i] == 0
-                d0, i0 = d[exact & has][:K], i[exact & has][:K]
-                if len(i0):
-                    w = 1 / np.maximum(d0, 0.01) ** 2
-                    row[f"gs_{key}_depth"] = round(float(selev[s] - (w * v[i0]).sum() / w.sum()), 3)
-                    row[f"gs_{key}_d1"] = round(float(d0[0]), 4)
-                else:
-                    row[f"gs_{key}_depth"], row[f"gs_{key}_d1"] = "", ""
-                row[f"gs_{key}_cens"] = round(float(np.mean(c[i_h] == -1)), 3) if len(i_h) else ""
-            row["gs_n500"] = int((d < 0.5).sum())
-            rows.append(row)
+        rows, n_excl = features(G, gxy, sxy, selev, R)
+        rows = [{"site": s["site"], **r} for r, s in zip(rows, S)]
         name = f"gsj_features_r{int(R * 1000)}.csv"
         with (D / name).open("w", encoding="utf-8", newline="") as f:
             w = csv.DictWriter(f, list(rows[0].keys()))

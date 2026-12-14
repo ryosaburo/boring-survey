@@ -1,7 +1,9 @@
 """地点のまわりの国土地理院のタイル（地形分類と 5 m 標高）を取ってくる（実験 3 の入力）。
 
-使い方: uv run python experiments/features/fetch_gsi_tiles.py   （先に scripts/build_dataset.py）
+使い方: uv run python experiments/features/fetch_gsi_tiles.py [--grid]   （先に scripts/build_dataset.py）
 入力:   data/derived/sites.csv（位置のある地点すべて。福岡市の外の地点も含む）
+        --grid を付けると、地図用の 250 m の格子の点（experiments/lib/common.py の city_grid）のまわりも取る
+        （2026-12-14、推定の地図のために追加）
 出力:   data/gsi/tiles/<layer>/<z>/<x>/<y>.<ext>（取ったタイルをそのまま保存。取得済みは飛ばす）
         data/gsi/SOURCE.txt
 
@@ -15,6 +17,7 @@ layer:
 import csv
 import datetime
 import math
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -46,6 +49,10 @@ def tiles_around(lat, lon, z, r_km):
 
 def main():
     pts = [(float(r["lat"]), float(r["lon"])) for r in csv.DictReader((ROOT / "data" / "derived" / "sites.csv").open(encoding="utf-8")) if r["lat"]]
+    if "--grid" in sys.argv:
+        sys.path.insert(0, str(ROOT / "experiments" / "lib"))
+        from common import city_grid
+        pts += [(la, lo) for la, lo, _ in city_grid()]
     n_new = n_404 = 0
     for layer, z, ext, r_km in LAYERS:
         need = set()

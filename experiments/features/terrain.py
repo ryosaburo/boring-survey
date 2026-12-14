@@ -82,12 +82,20 @@ def dem_tile(x, y):
 
 
 def elev(lats, lons):
+    """地点ごとの標高（dem5a、z15 の画素の値）。タイルごとにまとめて引く。"""
+    lats, lons = np.asarray(lats, float), np.asarray(lons, float)
     out = np.full(len(lats), np.nan)
-    for j, (la, lo) in enumerate(zip(lats, lons)):
-        x, y = tile_xy(la, lo, 15)
-        t = dem_tile(int(x), int(y))
+    n = 2 ** 15
+    x = (lons + 180) / 360 * n
+    y = (1 - np.log(np.tan(np.radians(lats)) + 1 / np.cos(np.radians(lats))) / math.pi) / 2 * n
+    tx, ty = x.astype(np.int64), y.astype(np.int64)
+    px, py = np.minimum(255, ((x % 1) * 256).astype(np.int64)), np.minimum(255, ((y % 1) * 256).astype(np.int64))
+    key = tx * 1000003 + ty
+    for k in np.unique(key):
+        m = key == k
+        t = dem_tile(int(tx[m][0]), int(ty[m][0]))
         if t is not None:
-            out[j] = t[min(255, int((y % 1) * 256)), min(255, int((x % 1) * 256))]
+            out[m] = t[py[m], px[m]]
     return out
 
 
@@ -98,49 +106,58 @@ def disk(lat, lon, r_km, step_km=0.025):
     return lat + dy[m] / KY, lon + dx[m] / KX, np.hypot(dx[m], dy[m])
 
 
+NUM = ["elev", "mean_100", "rel_100", "mean_500", "rel_500", "mean_1000", "rel_1000", "std_500", "slope",
+       "min_1000", "elev_above_min", "nodata_1000", "dist_nodata"]
+
+
+def point_features(lat, lon):
+    """1 地点の地形の特徴（数値の列と、地形分類の名前 _lf・_lfa）。地点にも、地図用の格子の点にも使う。"""
+    r = {"_lf": landform("experimental_landformclassification1", lat, lon),
+         "_lfa": landform("experimental_landformclassification2", lat, lon)}
+    e0 = elev([lat], [lon])[0]
+    r["elev"] = e0
+    la, lo, dd = disk(lat, lon, 1.0)
+    h = elev(la, lo)
+    for rad in (0.1, 0.5, 1.0):
+        m = dd <= rad
+        mean = np.nanmean(h[m]) if np.isfinite(h[m]).any() else np.nan
+        r[f"mean_{int(rad * 1000)}"] = mean
+        r[f"rel_{int(rad * 1000)}"] = e0 - mean
+    m5 = dd <= 0.5
+    r["std_500"] = np.nanstd(h[m5]) if np.isfinite(h[m5]).any() else np.nan
+    ex = elev([lat, lat], [lon + 0.01 / KX, lon - 0.01 / KX])
+    ey = elev([lat + 0.01 / KY, lat - 0.01 / KY], [lon, lon])
+    r["slope"] = math.degrees(math.atan(math.hypot((ex[0] - ex[1]) / 20, (ey[0] - ey[1]) / 20)))
+    r["min_1000"] = np.nanmin(h) if np.isfinite(h).any() else np.nan
+    r["elev_above_min"] = e0 - r["min_1000"]
+    nd = ~np.isfinite(h)
+    r["nodata_1000"] = nd.mean()
+    r["dist_nodata"] = float(dd[nd].min()) if nd.any() else 1.0
+    return r
+
+
+def encode(r, keep_lf, keep_lfa):
+    """point_features の結果を CSV の 1 行（数値の列＋分類の 0/1 の列）にする。"""
+    vals = ["" if not np.isfinite(r[c]) else round(float(r[c]), 4) for c in NUM]
+    vals += [int(r["_lf"] == k) for k in keep_lf] + [int(r["_lf"] not in keep_lf)]
+    vals += [int(r["_lfa"] == k) for k in keep_lfa] + [int(r["_lfa"] not in keep_lfa)]
+    return vals
+
+
 def main():
     sites = [r for r in csv.DictReader((ROOT / "data" / "derived" / "sites.csv").open(encoding="utf-8")) if r["lat"]]
-    rows = []
-    for s in sites:
-        lat, lon = float(s["lat"]), float(s["lon"])
-        r = {"site": s["site"], "_lf": landform("experimental_landformclassification1", lat, lon),
-             "_lfa": landform("experimental_landformclassification2", lat, lon)}
-        e0 = elev([lat], [lon])[0]
-        r["elev"] = e0
-        la, lo, dd = disk(lat, lon, 1.0)
-        h = elev(la, lo)
-        for rad in (0.1, 0.5, 1.0):
-            m = dd <= rad
-            mean = np.nanmean(h[m]) if np.isfinite(h[m]).any() else np.nan
-            r[f"mean_{int(rad * 1000)}"] = mean
-            r[f"rel_{int(rad * 1000)}"] = e0 - mean
-        m5 = dd <= 0.5
-        r["std_500"] = np.nanstd(h[m5]) if np.isfinite(h[m5]).any() else np.nan
-        ex = elev([lat, lat], [lon + 0.01 / KX, lon - 0.01 / KX])
-        ey = elev([lat + 0.01 / KY, lat - 0.01 / KY], [lon, lon])
-        r["slope"] = math.degrees(math.atan(math.hypot((ex[0] - ex[1]) / 20, (ey[0] - ey[1]) / 20)))
-        r["min_1000"] = np.nanmin(h) if np.isfinite(h).any() else np.nan
-        r["elev_above_min"] = e0 - r["min_1000"]
-        nd = ~np.isfinite(h)
-        r["nodata_1000"] = nd.mean()
-        r["dist_nodata"] = float(dd[nd].min()) if nd.any() else 1.0
-        rows.append(r)
+    rows = [dict(point_features(float(s["lat"]), float(s["lon"])), site=s["site"]) for s in sites]
     use = {s["site"] for s in sites if s["use"] == "1"}
     cnt_lf = Counter(r["_lf"] for r in rows if r["site"] in use)
     cnt_lfa = Counter(r["_lfa"] for r in rows if r["site"] in use)
     keep_lf = sorted(k for k, v in cnt_lf.items() if v >= 10)
     keep_lfa = sorted(k for k, v in cnt_lfa.items() if v >= 10)
-    num = ["elev", "mean_100", "rel_100", "mean_500", "rel_500", "mean_1000", "rel_1000", "std_500", "slope",
-           "min_1000", "elev_above_min", "nodata_1000", "dist_nodata"]
-    cols = ["site"] + num + [f"lf_{k}" for k in keep_lf] + ["lf_other"] + [f"lfa_{k}" for k in keep_lfa] + ["lfa_other"]
+    cols = ["site"] + NUM + [f"lf_{k}" for k in keep_lf] + ["lf_other"] + [f"lfa_{k}" for k in keep_lfa] + ["lfa_other"]
     with (ROOT / "data" / "derived" / "terrain_features.csv").open("w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(cols)
         for r in rows:
-            vals = [r["site"]] + ["" if not np.isfinite(r[c]) else round(float(r[c]), 4) for c in num]
-            vals += [int(r["_lf"] == k) for k in keep_lf] + [int(r["_lf"] not in keep_lf)]
-            vals += [int(r["_lfa"] == k) for k in keep_lfa] + [int(r["_lfa"] not in keep_lfa)]
-            w.writerow(vals)
+            w.writerow([r["site"]] + encode(r, keep_lf, keep_lfa))
     summ = {"定義": __doc__.strip(), "地点": len(rows), "自然地形の分類（学習用の地点の数）": dict(cnt_lf.most_common()),
             "人工地形の分類（学習用の地点の数）": dict(cnt_lfa.most_common()), "列": cols[1:]}
     (ROOT / "data" / "derived" / "terrain_features_summary.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1), encoding="utf-8")
