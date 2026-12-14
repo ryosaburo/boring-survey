@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>支持層の深さを推定する AI の解説</title>
+<meta name="claude:search" content="福岡市で支持層まで何 m 掘ればよいかを推定する AI の解説ページ。予測しているもの、クリギングとの違い、入れたデータ、仕組み、成績を図で説明する。地盤の断面図と流れ図がある。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161c);--ink:light-dark(#1b232b,#e6ebef);--sub:light-dark(#55606b,#9aa7b2);--line:light-dark(#d5dbe0,#2c3843);--zone:light-dark(#f2f4f1,#18212a);--hero:#13202b;--acc:#ff5c5c;--ai:#2f7de1;--kr:#9aa3ab}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.75 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+.w{max-width:1100px;margin:0 auto;padding:0 20px}
+header{background:var(--hero);color:#eef3f6;padding:36px 0 28px}
+header h1{font-size:clamp(28px,4.4vw,46px);line-height:1.15;margin:0 0 14px;font-weight:900}
+header p{max-width:62ch;color:#c4d0d9;margin:0 0 20px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:center}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+svg{display:block;width:100%;height:auto}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .w{display:flex;gap:18px;padding-block:10px;white-space:nowrap;overflow-x:auto}
+nav a{color:var(--sub);text-decoration:none;font-size:15px}nav a:hover{color:var(--ink)}
+section{padding:44px 0;border-bottom:1px solid var(--line)}
+section:nth-of-type(even){background:var(--zone)}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.3;margin:0 0 16px}
+h3{font-size:18px;margin:22px 0 6px}
+p{max-width:68ch}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}figcaption{font-size:14px;color:var(--sub);margin-top:8px}
+.data{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin-top:10px}
+.data div{border-top:3px solid var(--ink);padding-top:8px}
+.data b{display:block;font-size:30px;line-height:1.2}
+.data span{display:block;font-size:14px;color:var(--sub)}
+.bars{display:grid;gap:18px;max-width:760px}
+.bar h4{margin:0 0 6px;font-size:16px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:15px}
+.row i{display:block;height:20px;border-radius:3px}
+.row em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.k i{background:var(--kr)}.a i{background:var(--ai)}
+.note{font-size:14px;color:var(--sub)}
+ol.steps{padding-left:1.3em;max-width:68ch}ol.steps li{margin-bottom:8px}
+.c{fill:currentColor}.s{stroke:currentColor}
+</style>
+</head>
+<body>
+<header>
+<div class="w hero">
+<div>
+<h1>支持層まで何 m 掘ればよいかを、近くのボーリング・地形・地層の表から推定する</h1>
+<p>福岡市の地点ごとに、硬い地盤（支持層）が地面から何 m 下にあるかを推定する AI を作った。交差検証での平均誤差は 4.38 m で、近くの値だけから推定するクリギングの 5.04 m から下がった。</p>
+</div>
+<figure>
+<svg viewBox="0 0 520 330" role="img" aria-label="ボーリングで深さごとに N 値を測り、N 値が初めて 50 以上になった深さを支持層の深さとする">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#eef3f6"/></marker></defs>
+<rect x="0" y="40" width="300" height="60" fill="#c9a96a"/>
+<rect x="0" y="100" width="300" height="90" fill="#8c7158"/>
+<rect x="0" y="190" width="300" height="50" fill="#a59b8b"/>
+<rect x="0" y="240" width="300" height="90" fill="#59636d"/>
+<line x1="0" y1="40" x2="300" y2="40" stroke="#eef3f6" stroke-width="2"/>
+<text x="10" y="30" fill="#eef3f6" font-size="13">地面</text>
+<text x="10" y="76" fill="#13202b" font-size="13">砂</text>
+<text x="10" y="150" fill="#f3ece4" font-size="13">粘土（やわらかい）</text>
+<text x="10" y="220" fill="#13202b" font-size="13">砂礫</text>
+<text x="10" y="300" fill="#eef3f6" font-size="13">硬い地盤</text>
+<rect x="150" y="34" width="10" height="290" fill="#13202b" stroke="#eef3f6"/>
+<text x="155" y="24" fill="#eef3f6" font-size="13" text-anchor="middle">ボーリング</text>
+<g fill="#eef3f6">
+<rect x="320" y="50" width="30" height="12"/><rect x="320" y="80" width="45" height="12"/>
+<rect x="320" y="110" width="8" height="12"/><rect x="320" y="140" width="6" height="12"/><rect x="320" y="170" width="10" height="12"/>
+<rect x="320" y="200" width="70" height="12"/><rect x="320" y="230" width="95" height="12"/>
+<rect x="320" y="260" width="150" height="12" fill="#ff5c5c"/><rect x="320" y="290" width="150" height="12" fill="#ff5c5c"/>
+</g>
+<line x1="320" y1="30" x2="320" y2="320" stroke="#eef3f6"/>
+<line x1="445" y1="40" x2="445" y2="320" stroke="#eef3f6" stroke-dasharray="3 4"/>
+<text x="445" y="34" fill="#eef3f6" font-size="12" text-anchor="middle">N 値 50</text>
+<text x="380" y="14" fill="#eef3f6" font-size="13" text-anchor="middle">深さごとの N 値</text>
+<line x1="0" y1="258" x2="500" y2="258" stroke="#ff5c5c" stroke-width="2.5"/>
+<rect x="170" y="264" width="134" height="40" rx="3" fill="#13202b"/><text x="237" y="280" fill="#ff5c5c" font-size="13" font-weight="700" text-anchor="middle">支持層の深さ</text><text x="237" y="297" fill="#ff5c5c" font-size="12" text-anchor="middle">（予測するもの）</text>
+<line x1="230" y1="42" x2="230" y2="254" stroke="#eef3f6" stroke-width="1.5" marker-end="url(#ah)"/>
+<line x1="230" y1="254" x2="230" y2="44" stroke="#eef3f6" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="238" y="160" fill="#eef3f6" font-size="13">何 m？</text>
+</svg>
+<figcaption style="color:#a9b7c2">N 値の棒の長さと層の厚さは説明のための例。</figcaption>
+</figure>
+</div>
+</header>
+
+<nav><div class="w"><a href="#target">何を予測するか</a><a href="#kriging">クリギング</a><a href="#data">入れたデータ</a><a href="#arch">仕組み</a><a href="#score">成績</a><a href="#limit">使える範囲</a></div></nav>
+
+<section id="target"><div class="w two">
+<div>
+<h2>予測するのは「N 値が初めて 50 以上になる深さ」</h2>
+<p>ボーリングでは、深さ 1 m ごとに重り（63.5 kg）を落として棒を地面に打ち込む試験をする。30 cm 打ち込むのにかかった回数を <b>N 値</b> と呼ぶ。やわらかい粘土では数回、硬い地盤では 50 回以上になる。</p>
+<p>この AI では、<b>N 値が初めて 50 以上になった深さ</b>を支持層の深さと決めた。建物の杭は、この深さまで届かせて建物を支える。</p>
+</div>
+<div>
+<h3>AI が 1 地点ごとに出すもの</h3>
+<div class="data">
+<div><b>12 m</b><span>推定の深さ（例）</span></div>
+<div><b>8〜17 m</b><span>80% の確率でこの間に入る幅（例）</span></div>
+</div>
+<p class="note">幅は、近くにデータがある地点ほど狭く、遠い地点ほど広く出す。交差検証で、80% の幅に本当の値が入った割合は 79.5% であった。</p>
+</div>
+</div></section>
+
+<section id="kriging"><div class="w two">
+<div>
+<h2>クリギングは「近くの値の重み付き平均」</h2>
+<p>測った地点の値から、測っていない地点の値を推定する方法の一つで、地質や鉱山の分野で使われてきた。考え方は「近い地点ほど値が似ている」である。</p>
+<ol class="steps">
+<li>測った地点の組を全部使い、「2 点が何 m 離れると値がどのくらい違ってくるか」を数える。</li>
+<li>その関係から、推定したい地点に近いボーリングほど大きい重みを決め、重み付きの平均を取る。</li>
+</ol>
+<p>周りの値だけを使い、地形や地層の知識は使わない。この比較では、工夫しない場合の基準として使った。</p>
+</div>
+<figure>
+<svg viewBox="0 0 440 300" role="img" aria-label="推定したい地点の値を、近いボーリングほど大きい重みで平均して求める">
+<g class="s" stroke-width="1" fill="none" opacity=".45">
+<line x1="220" y1="150" x2="140" y2="110"/><line x1="220" y1="150" x2="270" y2="200"/><line x1="220" y1="150" x2="60" y2="250"/><line x1="220" y1="150" x2="380" y2="60"/>
+</g>
+<g fill="#2f7de1">
+<circle cx="140" cy="110" r="11"/><circle cx="270" cy="200" r="9"/><circle cx="60" cy="250" r="5"/><circle cx="380" cy="60" r="4"/>
+</g>
+<g class="c" font-size="13">
+<text x="140" y="90" text-anchor="middle">10 m（重み 大）</text>
+<text x="270" y="228" text-anchor="middle">14 m（重み 中）</text>
+<text x="60" y="275" text-anchor="middle">25 m（重み 小）</text>
+<text x="380" y="42" text-anchor="middle">4 m（重み 小）</text>
+</g>
+<circle cx="220" cy="150" r="10" fill="none" stroke="#ff5c5c" stroke-width="3"/>
+<text x="236" y="145" fill="#ff5c5c" font-size="14" font-weight="700">ここは何 m？</text>
+</svg>
+<figcaption>円の大きさが重み。数値は説明のための例。</figcaption>
+</figure>
+</div></section>
+
+<section id="data"><div class="w">
+<h2>入れたデータは 4 種類、すべて無料で公開されているもの</h2>
+<div class="data">
+<div><b>327 地点</b><span>福岡市の柱状図。市が公開している PDF 446 件を読み取った</span></div>
+<div><b>1,209 地点</b><span>国の地盤情報（国土地盤情報検索サイト）。福岡市の周りの市町を含む</span></div>
+<div><b>5 m ごと</b><span>国土地理院の標高と地形の分類（台地・旧河道・埋立地など）</span></div>
+<div><b>約 2,400 本</b><span>産総研の表。福岡の地下で沖積層・基盤岩などの層の底がどの標高にあるか</span></div>
+</div>
+<p style="margin-top:22px">学習に使えた地点は 1,536 で、そのうち福岡市内は 865 である。周りの市町の地点は学習にだけ使い、成績の採点には使っていない。地図を作るときは、支持層に届いた 1,207 地点で学習した。</p>
+</div></section>
+
+<section id="arch"><div class="w">
+<h2>3 種類の手がかりを、数百本の決定木で組み合わせる</h2>
+<p>中身は <b>LightGBM</b> という手法である。ニューラルネットではなく、「標高は 5 m より低いか → 旧河道か → …」のような質問を続けて答えを出す決定木を、数百本重ねる。表の形のデータで使われる定番の手法である。</p>
+<figure style="margin-top:18px">
+<div class="scroll"><svg viewBox="0 0 900 300" style="min-width:640px" role="img" aria-label="近くのボーリング・地形・地層の境目の 3 種類の手がかりを LightGBM に入れ、推定の深さと 80% の幅を出す">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="c"/></marker></defs>
+<g fill="none" class="s" stroke-width="1.5">
+<rect x="10" y="20" width="300" height="76" rx="6"/>
+<rect x="10" y="112" width="300" height="76" rx="6"/>
+<rect x="10" y="204" width="300" height="76" rx="6"/>
+<rect x="400" y="96" width="200" height="108" rx="6" stroke="#2f7de1" stroke-width="2.5"/>
+<rect x="690" y="96" width="200" height="108" rx="6"/>
+</g>
+<g class="c" font-size="15" font-weight="700">
+<text x="24" y="46">① 近くのボーリング</text><text x="24" y="138">② 地形</text><text x="24" y="230">③ 地層の境目</text>
+<text x="500" y="140" text-anchor="middle" fill="#2f7de1">LightGBM</text>
+<text x="790" y="140" text-anchor="middle">出力</text>
+</g>
+<g class="c" font-size="13">
+<text x="24" y="68">近い 5 地点の深さと距離、平均とばらつき、</text><text x="24" y="86">500 m 以内の地点の数（クリギングと同じ種類）</text>
+<text x="24" y="160">標高、周りより高いか低いか、</text><text x="24" y="178">斜面の傾き、地形の分類</text>
+<text x="24" y="252">沖積層・基盤岩などの底が</text><text x="24" y="270">その地点で何 m 下にありそうか</text>
+<text x="500" y="164" text-anchor="middle">決定木を数百本重ねる</text>
+<text x="500" y="184" text-anchor="middle">（質問を続けて答える）</text>
+<text x="790" y="164" text-anchor="middle">推定の深さ（m）</text><text x="790" y="184" text-anchor="middle">80% の幅</text>
+</g>
+<g class="s" stroke-width="1.5" fill="none">
+<path d="M310 58 C360 58 360 130 398 135" marker-end="url(#ar)"/>
+<path d="M310 150 L398 150" marker-end="url(#ar)"/>
+<path d="M310 242 C360 242 360 170 398 165" marker-end="url(#ar)"/>
+<path d="M600 150 L688 150" marker-end="url(#ar)"/>
+</g>
+</svg></div>
+<figcaption>クリギングが使うのは①だけ。②と③を足したことで、近くにボーリングが無い地点でも「埋立地や旧河道なら深い、台地なら浅い」という知識を使える。</figcaption>
+</figure>
+<h3>決定木 1 本の例</h3>
+<figure>
+<div class="scroll"><svg viewBox="0 0 760 210" style="min-width:560px" role="img" aria-label="決定木は質問に答えながら枝を下り、行き着いた葉の値を答えにする">
+<g fill="none" class="s" stroke-width="1.5">
+<rect x="270" y="10" width="220" height="40" rx="6"/>
+<rect x="60" y="90" width="240" height="40" rx="6"/>
+<rect x="460" y="90" width="240" height="40" rx="6"/>
+<path d="M330 50 L200 88"/><path d="M430 50 L560 88"/>
+<path d="M120 130 L80 168"/><path d="M240 130 L280 168"/>
+<path d="M520 130 L480 168"/><path d="M640 130 L680 168"/>
+</g>
+<g class="c" font-size="13" text-anchor="middle">
+<text x="380" y="35">地形は台地・山地か？</text>
+<text x="180" y="115">近い 5 地点の平均は 8 m 未満か？</text>
+<text x="580" y="115">沖積層の底は 15 m より深いか？</text>
+<text x="240" y="72">はい</text><text x="520" y="72">いいえ</text>
+<text x="70" y="190">4 m</text><text x="290" y="190">9 m</text><text x="470" y="190">11 m</text><text x="690" y="190">19 m</text>
+</g>
+</svg></div>
+<figcaption>説明のための例で、学習した木そのものではない。実際は数百本の木の答えを足し合わせて 1 つの推定にする。</figcaption>
+</figure>
+</div></section>
+
+<section id="score"><div class="w">
+<h2>近くのボーリングから 1 km より遠い地点で、クリギングとの差が最も開いた</h2>
+<p>ボーリングを 1 km 四方の区画と工事の単位でまとめて分け、一部を隠して残りで学習し、隠した地点を予測して当たり具合を数えた（交差検証）。同じ工事の隣の孔を答えとして使わないように分けている。</p>
+<div class="bars" id="bars"></div>
+<p class="note">平均誤差は、推定と本当の深さの差の絶対値の平均。福岡市内で支持層に届いた地点を対象に数えた。数値は保存した交差検証の結果から数えた。</p>
+</div></section>
+
+<section id="limit"><div class="w">
+<h2>設計の値には使えず、調査の前の見当づけに使える精度</h2>
+<p>誤差の中央値は 3.2 m で、10 地点に 1 地点は 9.9 m 以上外れる。杭の長さを決めるには、その場所のボーリングが要る。使い道として考えられるのは、ボーリングを何本・どこに打つかを決める前の見当づけである。</p>
+<p>山の中など、近くに 2 km 以上ボーリングが無い場所の推定は、学習した範囲の外になる。地図のページでは、そうした場所を薄く表示している。</p>
+</div></section>
+
+<script>
+{
+const groups=[
+ {t:'平均誤差（全体）',u:'m',k:5.04,a:4.38,max:7},
+ {t:'平均誤差（近くのボーリングから 1 km より遠い地点）',u:'m',k:6.13,a:4.58,max:7},
+ {t:'誤差が ±5 m 以内に入った地点の割合',u:'%',k:58.9,a:67.7,max:100}
+];
+const row=(cls,name,v,max,u)=>`<div class="row ${cls}"><span>${name}</span><i style="width:${(v/max*100).toFixed(1)}%"></i><em>${v}${u==='%'?' %':' m'}</em></div>`;
+document.getElementById('bars').innerHTML=groups.map(g=>`<div class="bar"><h4>${g.t}</h4>${row('k','クリギング',g.k,g.max,g.u)}${row('a','この AI',g.a,g.max,g.u)}</div>`).join('');
+}
+</script>
+</body>
+</html>
