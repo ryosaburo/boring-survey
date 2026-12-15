@@ -24,7 +24,7 @@ FILES = [D / "terrain_features.csv", D / "gsj_features_r20.csv", D / "gsj_featur
 def go(k):
     rows = load()
     X, cols = load_extra(FILES, rows)
-    run("E27", f"k{k}", gbm2_model(X, cols, k=k), SPLITS, "all",
+    run("E27", f"k{k}", gbm2_model(X, cols, k_neigh=k), SPLITS, "all",
         {"特徴": "base + terrain + gsj20 + gsj20_hdep", "モデル": "gbm2", "近い孔の本数": k, "地点": "dev"}, FILES, rows)
 
 

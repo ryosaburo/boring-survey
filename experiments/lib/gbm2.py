@@ -178,12 +178,12 @@ def proj_weight(proj, idx, kind):
 
 
 def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None, ens=(), pw=None,
-               k=K, offset=None):
+               k_neigh=K, offset=None):
     """runner.run に渡す推定。区間は gbm.py の conformal_log と同じ（内側の残差を log(1 + 深さ) で測り、距離の帯ごとの 10%・90% 点）。"""
     G = GRID_BASE if grid == "base" else GRID_WIDE
 
     def model(c, tr, te):
-        F = Feats(c, extra, extra_names, groups, aux or {}, k)
+        F = Feats(c, extra, extra_names, groups, aux or {}, k_neigh)
         # offset: 特徴の列（例 idw16）からのずれを学び、推定にその列を足して戻す（E28）。深さのまま学ぶときだけ
         assert offset is None or (target == "depth" and cens_rows is None and not ens)
         jo = F.names.index(offset) if offset else None
