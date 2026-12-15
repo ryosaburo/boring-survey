@@ -1,0 +1,19 @@
+{
+ "定義": "広い範囲の KuniJiban（data/kunijiban_wide/）を、学習にだけ足す地点の表にする（E21）。今の sites.csv は変えない。\n\n使い方: uv run python experiments/features/build_wide.py   （先に download_kunijiban_wide.py。途中まで取れた XML でも回せる）\n出力（data/derived/）:\n  sites_wide.csv               sites.csv と同じ列（in_city = 0）\n  terrain_features_wide.csv    terrain_features.csv と同じ列（地形分類の列も同じ並び）\n  gsj_features_r20_wide.csv    gsj_features_r20.csv と同じ列（地点の標高は孔口標高、無ければ 5 m 標高）\n  gsj_features_r20_dem_wide.csv  同じ列で 5 m 標高（標高のずれの地点に使う）\n  gsj_features_r20_hdep_wide.csv gsj_features_r20_hdep.csv と同じ列\n  sites_wide_summary.json      数と外した理由\n作り方: scripts/build_dataset.py の kuni_rows と同じ（測地系 0 は世界測地系へ直す、N 値は合計打撃回数、\n  支持層の深さ・project の鍵も同じ関数）。5 m 標高は地理院タイル（fetch_gsi_tiles.py と同じ層・範囲）を足して取り、\n  terrain.py の elev で引く。use=0 の条件と flag_elev（孔口標高と 5 m 標高の差が 5 m 以上）も build_dataset.py と同じ。\n  地点どうしの重なり（20 m 未満・掘った深さの差 0.5 m 以下）は、広い範囲の中で先に出たほうを残す。",
+ "XML の地点": 1900,
+ "学習に使える地点（use=1）": 1294,
+ "うち支持層に届いた": 970,
+ "うち標高のずれ": 249,
+ "外した理由ごとの数": {
+  "DEM の値が無い": 136,
+  "使う": 1294,
+  "標準貫入試験が無い": 359,
+  "同じ調査の重なり": 111
+ },
+ "足したタイル": 759,
+ "福岡市の中心からの距離（km、use=1）": {
+  "最小": 14.6,
+  "中央値": 30.0,
+  "最大": 33.8
+ }
+}

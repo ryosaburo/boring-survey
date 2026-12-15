@@ -1,0 +1,41 @@
+{
+ "実験": "E21",
+ "run": "wide_b",
+ "コマンド": "experiments/E21_wide_kunijiban/run.py --only wide_b",
+ "始め": "2026-12-15T10:20:02",
+ "コミット": "e6a9e45",
+ "未コミットの変更": true,
+ "設定": {
+  "特徴": "base + terrain + gsj20 + gsj20_hdep",
+  "モデル": "gbm2",
+  "広い範囲の地点": 1042,
+  "テストと同じ工事で除いた地点": 3,
+  "地点": "dev",
+  "分け方": [
+   "spatial",
+   "ward"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "4528286eadc7",
+  "data/derived/terrain_features.csv": "6528f218dfdb",
+  "data/derived/gsj_features_r20.csv": "07cc0552534d",
+  "data/derived/gsj_features_r20_hdep.csv": "77a703a270eb",
+  "data/derived/sites_wide.csv": "6ef65676dc78",
+  "data/derived/terrain_features_wide.csv": "c649b49ee350",
+  "data/derived/gsj_features_r20_wide.csv": "2a5fac1dc2d5",
+  "data/derived/gsj_features_r20_hdep_wide.csv": "6958ee6aa22f"
+ },
+ "終わり": "2026-12-15T10:25:03",
+ "かかった秒": 302.0,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}
