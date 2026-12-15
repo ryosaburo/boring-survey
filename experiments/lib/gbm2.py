@@ -72,6 +72,8 @@ class Feats:
             self.names += ["soft_1", "soft_mean5", "soft_idw16"]
         if "c3" in self.groups:
             self.names += ["c3_1", "c3_mean5", "c3_idw16"]
+        if "rot" in self.groups:
+            self.names += [f"rot{a}" for a in ROT]
         self.names += list(extra_names)
 
     def build(self, pool, target, same_out, cens=None):
@@ -120,6 +122,9 @@ class Feats:
             c3 = self.aux["c3"][pk]
             ww = np.where(np.isnan(c3), 0, w)
             f += [c3[:, :1], np.nanmean(c3[:, :K], 1, keepdims=True), (np.nansum(ww * np.nan_to_num(c3), 1) / np.maximum(ww.sum(1), 1e-9))[:, None]]
+        if "rot" in self.groups:
+            # 座標を回した軸（木は x・y に平行にしか分けられないので、斜めの境目を学びやすくする。E25）
+            f += [(xy[target, 0] * np.cos(np.radians(a)) + xy[target, 1] * np.sin(np.radians(a)))[:, None] for a in ROT]
         X = np.hstack([np.asarray(a, float) for a in f])
         return np.hstack([X, self.extra[target]]) if self.extra is not None else X
 
@@ -158,7 +163,20 @@ def simplex(n, step=0.1):
     return [tuple(x / m for x in t) for t in itertools.product(range(m + 1), repeat=n) if sum(t) == m]
 
 
-def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None, ens=()):
+ROT = (15, 30, 45, 60, 75, 105, 120, 135, 150, 165)
+
+
+def proj_weight(proj, idx, kind):
+    """学習の行の重み（E26）。sqrt: 1/√(学習の組の中の同じ工事の孔の数)、inv: 1/(同じ数)。平均が 1 になるようにそろえる。"""
+    if kind is None:
+        return None
+    from collections import Counter
+    n = Counter(proj[idx])
+    w = np.array([1 / np.sqrt(n[p]) if kind == "sqrt" else 1 / n[p] for p in proj[idx]])
+    return w / w.mean()
+
+
+def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None, ens=(), pw=None):
     """runner.run に渡す推定。区間は gbm.py の conformal_log と同じ（内側の残差を log(1 + 深さ) で測り、距離の帯ごとの 10%・90% 点）。"""
     G = GRID_BASE if grid == "base" else GRID_WIDE
 
@@ -180,8 +198,9 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
             Xtr = F.build(itr, itr, True, ic)
             Xte = F.build(itr, ite, False, ic)
             rd += list(cdist(c.xy[ite], c.xy[itr]).min(1))
+            wi = proj_weight(c.proj, itr, pw)
             for p in G:
-                pr = inv(fit_predict(p, Xtr, yt[itr], Xte, 1)[0], target)
+                pr = inv(fit_predict(p, Xtr, yt[itr], Xte, 1, wi)[0], target)
                 err[p] += list(np.abs(pr - c.z[ite]))
                 res[p] += list(np.log1p(np.maximum(c.z[ite], 0)) - np.log1p(np.maximum(pr, 0)))
                 if ens:
@@ -210,6 +229,7 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
             wtr = np.concatenate([np.ones(len(tr)), np.full(len(cens_all), 0.5 if cens_rows == "lb_w" else 1.0)])
         else:
             ytr_all = yt[tr]
+            wtr = proj_weight(c.proj, tr, pw)
         praw, m = fit_predict(best, Xtr, ytr_all, Xte, bag, wtr)
         pm = inv(praw, target)
         if ens:
