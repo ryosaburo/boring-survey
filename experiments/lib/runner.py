@@ -28,6 +28,7 @@ class Ctx:
         self.elev = np.array([float(r["elev_m"]) if r["elev_m"] != "" else float(r["dem_m"]) for r in rows])
         self.dem = np.array([float(r["dem_m"]) if r["dem_m"] != "" else np.nan for r in rows])
         self.site = [r["site"] for r in rows]
+        self.flag = np.array([bool(r.get("flag")) for r in rows])  # 学習にだけ使う地点（答え合わせに入れない）
 
 
 def run(exp_id, name, model, splits=("spatial",), train="all", config=None, inputs=(), rows=None):
@@ -51,7 +52,7 @@ def run(exp_id, name, model, splits=("spatial",), train="all", config=None, inpu
             preds = []
             for k in range(SPLITS[kind]["n_fold"]):
                 tr = (f != k) & c.reached & (c.in_city if train == "city" else True)
-                te = (f == k) & c.in_city
+                te = (f == k) & c.in_city & ~c.flag
                 if te.sum() == 0:
                     continue
                 for key, v in leak_stats(rows, f, k, tr).items():

@@ -67,15 +67,19 @@ def test_mode():
     return os.environ.get("BS_TEST") == "1"
 
 
-def load(part=None, target="n50"):
+def load(part=None, target="n50", flag="exclude"):
     """target="n50"（既定、sites.csv の n50_depth_m）か、spt_depths.csv の別の定義（"n50c3" など）。
+    flag="exclude"（既定）: 標高のずれ（flag_elev=1）の地点を除く。flag="train": 学習にだけ入れる（r["flag"]=True。
+    答え合わせには入れず、組は folds が後から割り当てるので、ほかの地点の組は exclude のときと同じ）。
     part="dev"（既定）: テスト用の地点を除く。part="all": dev と test の両方（テストを回すときだけ）。
     既定は BS_TEST=1 なら all、それ以外は dev。E00〜E10 の結果は、テスト用の地点を分ける前（全地点）の値である。"""
     from shapely.geometry import Point
     part = part or ("all" if test_mode() else "dev")
     rows = [r for r in csv.DictReader((D / "sites.csv").open(encoding="utf-8")) if r["use"] == "1"]
-    if EXCLUDE_FLAG_ELEV:
+    if EXCLUDE_FLAG_ELEV and flag == "exclude":
         rows = [r for r in rows if r["flag_elev"] != "1"]
+    for r in rows:
+        r["flag"] = r["flag_elev"] == "1"
     global SPT_ALT
     if target != "n50":
         SPT_ALT = {x["site"]: x for x in csv.DictReader((D / "spt_depths.csv").open(encoding="utf-8"))}
@@ -106,7 +110,7 @@ def load(part=None, target="n50"):
 def leak_stats(rows, f, k, train_mask):
     """答え合わせの組 k について、同じ工事の孔が学習にある数と、50 m 以内に学習の孔がある数。"""
     from scipy.spatial.distance import cdist
-    te = [i for i in range(len(rows)) if f[i] == k and rows[i]["in_city"]]
+    te = [i for i in range(len(rows)) if f[i] == k and rows[i]["in_city"] and not rows[i].get("flag")]
     tr = np.where(train_mask)[0]
     proj_tr = {rows[i]["project"] for i in tr}
     xy = np.array([[r["x"], r["y"]] for r in rows])
@@ -115,7 +119,30 @@ def leak_stats(rows, f, k, train_mask):
 
 
 def folds(rows, kind, seed):
-    """各地点の組の番号を返す（ward では区に入らない工事は -1）。"""
+    """各地点の組の番号を返す（ward では区に入らない工事は -1）。
+    r["flag"] の地点（学習にだけ入れる地点）は、ほかの地点だけで組を決めたあとに割り当てる（ほかの地点の組を変えないため）：
+    同じ工事の地点があればその組、無ければ同じブロック（ward では同じ区）の組、どれも無ければ -1（いつも学習の側）。"""
+    if any(r.get("flag") for r in rows):
+        base = [r for r in rows if not r.get("flag")]
+        fb = folds(base, kind, seed)
+        byp = {}
+        for r, g in zip(base, fb):
+            byp.setdefault(r["project"], g)
+        if kind in ("spatial", "spatial_point"):
+            rng = np.random.default_rng(seed)
+            ox, oy = rng.uniform(0, 1, 2)
+            byb = {}
+            for r, g in zip(base, fb):
+                byb.setdefault((math.floor(r["x"] + ox), math.floor(r["y"] + oy)), g)
+            other = lambda r: byb.get((math.floor(r["x"] + ox), math.floor(r["y"] + oy)), -1)  # noqa: E731
+        elif kind == "ward":
+            other = lambda r: r["ward"]  # noqa: E731
+        elif kind == "holdout":
+            other = lambda r: 0 if r["part"] == "test" else 1  # noqa: E731
+        else:
+            other = lambda r: -1  # noqa: E731
+        it = iter(fb)
+        return np.array([byp.get(r["project"], other(r)) if r.get("flag") else next(it) for r in rows])
     if kind == "holdout":  # 組 0 = テスト用の地点（答え合わせ）、組 1 = dev（学習）
         return np.array([0 if r["part"] == "test" else 1 for r in rows])
     if kind == "ward":

@@ -29,8 +29,8 @@ from scipy.spatial.distance import cdist
 warnings.filterwarnings("ignore")
 K = 5
 GRID_BASE = [(nl, ne, obj, 0.03, 20, 0.8) for nl in (7, 15, 31) for ne in (150, 400) for obj in ("l2", "l1")]
-GRID_WIDE = [(nl, ne, obj, lr, mcs, cs) for nl in (7, 15, 31) for ne, lr in ((400, 0.03), (1200, 0.01)) for obj in ("l1", "huber")
-             for mcs in (10, 20, 40) for cs in (0.5, 0.8)]
+GRID_WIDE = [(nl, ne, obj, lr, mcs, 0.8) for nl in (7, 15, 31) for ne, lr in ((400, 0.03), (1200, 0.01)) for obj in ("l1", "huber")
+             for mcs in (10, 40)]
 BASE = dict(subsample=0.8, subsample_freq=1, random_state=0, verbose=-1, n_jobs=int(os.environ.get("GBM_JOBS", 8)))
 
 
