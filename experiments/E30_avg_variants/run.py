@@ -12,6 +12,8 @@
 run:
   avg3   (1)(2)(3) の平均
   avg2   (1)(2) の平均（広い範囲の取得を待たずに回せる）
+  avg3d  (1)(2)(4) の平均、avg4  (1)(2)(3)(4) の平均。(4) は支持層の下に柔らかい層がある孔を学習から外したもの（E24/drop と同じ）。
+         (4) は posthoc.py で E24/drop を合わせると下がったのを見てから足した（2026-12-15 10:05）
 使い方: uv run python experiments/E30_avg_variants/run.py [--only avg3,avg2]
 """
 import sys
@@ -31,7 +33,7 @@ FILES = [D / "terrain_features.csv", D / "gsj_features_r20.csv", D / "gsj_featur
 FILES_DEM = [D / "terrain_features.csv", D / "gsj_features_r20_dem.csv", D / "gsj_features_r20_hdep.csv"]
 
 
-def go(name, use_wide):
+def go(name, use_wide, use_drop=False):
     w = load_wide() if use_wide else []
     rows = load(flag="train") + w
     X, cols = load_extra_wide(FILES, rows) if use_wide else load_extra_wide_nowide(FILES, rows)
@@ -42,6 +44,11 @@ def go(name, use_wide):
     X[is_f] = Xd[is_f]
     inner = gbm2_model(X, cols)
     parts = [~is_f & ~is_w, ~is_w] + ([~is_f] if use_wide else [])
+    if use_drop:
+        import csv
+        S = {r["site"]: r["soft_below50"] for r in csv.DictReader((D / "spt_depths.csv").open(encoding="utf-8"))}
+        soft = np.array([S.get(r["site"], "") == "1" for r in rows])
+        parts.append(~is_f & ~is_w & ~soft)
 
     def model(c, tr, te):
         outs = [inner(c, tr[m[tr]], te) for m in parts]
@@ -49,6 +56,7 @@ def go(name, use_wide):
                 "hi": np.mean([o["hi"] for o in outs], 0), "importance": outs[0]["importance"], "params": [o["params"] for o in outs]}
     run("E30", name, model, SPLITS, "all",
         {"特徴": "base + terrain + gsj20 + gsj20_hdep", "モデル": "gbm2 の平均（学習の地点の集め方 %d 通り）" % len(parts),
+         "柔らかい層の孔を外したモデルも": use_drop,
          "外した地点（学習だけ）": int(is_f.sum()), "広い範囲の地点（学習だけ）": int(is_w.sum()), "地点": "dev"},
         FILES + FILES_DEM[1:2] + ([D / "sites_wide.csv"] if use_wide else []), rows)
 
@@ -58,7 +66,8 @@ def load_extra_wide_nowide(paths, rows):
     return load_extra(paths, rows)
 
 
-RUNS = {"avg3": lambda: go("avg3", True), "avg2": lambda: go("avg2", False)}
+RUNS = {"avg3": lambda: go("avg3", True), "avg2": lambda: go("avg2", False),
+        "avg3d": lambda: go("avg3d", False, True), "avg4": lambda: go("avg4", True, True)}
 
 if __name__ == "__main__":
     main(RUNS)
