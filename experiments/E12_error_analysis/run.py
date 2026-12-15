@@ -2,7 +2,7 @@
 
 使い方: uv run python experiments/E12_error_analysis/run.py [--run E11/best]
 入力:   data/exp/<run>/preds.csv（spatial の 5 回）、data/derived/sites.csv、terrain_features.csv、spt_depths.csv
-出力:   experiments/E12_error_analysis/results/analysis.json
+出力:   experiments/E12_error_analysis/results/analysis.json（--run が E11/best のとき。ほかは analysis_<run>.json）
 数えるもの（すべて dev の、福岡市内・支持層に届いた・標高のずれなしの地点）:
   地点ごとの誤差  5 回の推定の平均 − 本当の深さ（偏り）と、5 回の誤差の絶対値の平均。
   分け方          本当の深さの帯（10 m 以下・10〜20 m・20 m 超）、距離の帯（その回の学習の市内の地点から）、
@@ -87,7 +87,8 @@ def main():
                                    for x in sorted(items, key=lambda x: -x["ae"])[:20]],
     }
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "analysis.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    name = "analysis.json" if a.run == "E11/best" else "analysis_" + a.run.replace("/", "_") + ".json"
+    (OUT / name).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in out.items() if k not in ("定義", "外れの大きい地点（上位 20）")}, ensure_ascii=False, indent=1))
 
 
