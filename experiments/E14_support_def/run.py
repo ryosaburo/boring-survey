@@ -6,7 +6,7 @@
 定義（experiments/features/spt_depths.py の n50c3_depth）: N 値 50 以上で、その下 3 m 以内の試験もすべて N 値 50 以上である
       最初の試験の深度。dev の市内の届いた 571 地点のうち 166 地点で深さが変わり（中央値 12.15 m → 20.15 m）、12 地点は届かない。
 注意: 目的の値が変わるので、MAE は E11 と同じ物差しではない。同じ定義の中でクリギングと比べる。
-使い方: uv run python experiments/E14_support_def/run.py [--only kriging_city,kriging_all,best]
+使い方: uv run python experiments/E14_support_def/run.py [--only kriging_city,kriging_all,best,both]
 """
 import sys
 from pathlib import Path
@@ -34,7 +34,17 @@ RUNS = {"kriging_city": lambda: run("E14", "kriging_city", as_model("kriging"), 
                                     [D / "spt_depths.csv"], load(target=T)),
         "kriging_all": lambda: run("E14", "kriging_all", as_model("kriging"), SPLITS, "all", {"方法": "kriging", "支持層の定義": T, "地点": "dev"},
                                    [D / "spt_depths.csv"], load(target=T)),
-        "best": best}
+        "best": best, "both": lambda: both()}
+
+
+def both():
+    """第 2 期で採用した特徴（E16/both：gsj20 ＋ 孔ごとの深さ）を、別の定義でも回す（2026-12-15 追加）。"""
+    from gbm2 import gbm2_model
+    files = FILES + [D / "gsj_features_r20_hdep.csv"]
+    rows = load(target=T)
+    X, cols = load_extra(files, rows)
+    run("E14", "both", gbm2_model(X, cols), SPLITS, "all", {"特徴": "base + terrain + gsj20 + gsj20_hdep", "モデル": "gbm2", "支持層の定義": T, "地点": "dev"},
+        files + [D / "spt_depths.csv"], rows)
 
 if __name__ == "__main__":
     main(RUNS)
