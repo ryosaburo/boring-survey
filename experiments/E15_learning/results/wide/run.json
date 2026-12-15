@@ -1,0 +1,37 @@
+{
+ "実験": "E15",
+ "run": "wide",
+ "コマンド": "experiments/E15_learning/run.py --only wide",
+ "始め": "2026-12-15T09:29:06",
+ "コミット": "aa408cb",
+ "未コミットの変更": true,
+ "設定": {
+  "特徴": "base + terrain + gsj20",
+  "モデル": "gbm2",
+  "学び方": {
+   "grid": "wide"
+  },
+  "地点": "dev",
+  "分け方": [
+   "spatial",
+   "ward"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "4528286eadc7",
+  "data/derived/terrain_features.csv": "6528f218dfdb",
+  "data/derived/gsj_features_r20.csv": "07cc0552534d"
+ },
+ "終わり": "2026-12-15T09:46:49",
+ "かかった秒": 1063.3,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}
