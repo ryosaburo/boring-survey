@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 import numpy as np
 from scipy.spatial.distance import cdist
 
-from common import D, SPLITS, aggregate, band_of, folds, leak_stats, load, summarize
+from common import D, EXP, SPLITS, aggregate, band_of, folds, leak_stats, load, summarize, test_mode
 from record import Run
 
 
@@ -32,6 +32,12 @@ class Ctx:
 
 def run(exp_id, name, model, splits=("spatial",), train="all", config=None, inputs=(), rows=None):
     rows = rows or load()
+    if test_mode():
+        # テスト：学習 = dev の全地点、答え合わせ = テスト用の福岡市内の地点。run の名前に __test を付け、TEST_LOG.md に残す
+        assert any(r["part"] == "test" for r in rows), "BS_TEST=1 なのに rows にテスト用の地点が無い（load('all') で読む）"
+        splits, name = ("holdout",), name + "__test"
+    else:
+        assert all(r.get("part") == "dev" for r in rows), "テスト用の地点が rows に入っている（BS_TEST=1 のときだけ使う）"
     c = Ctx(rows)
     rec = Run(exp_id, name, dict(config or {}, 分け方=list(splits), 学習に使う地点=train), [D / "sites.csv", *inputs])
     results, leaks, per_seed_all = {}, {}, {}
@@ -85,6 +91,19 @@ def run(exp_id, name, model, splits=("spatial",), train="all", config=None, inpu
         w.writeheader()
         w.writerows(pred_rows)
     rec.finish(out)
+    if test_mode():
+        a = results["holdout"]
+        line = (f"| {rec.meta['始め']} | {exp_id}/{name} | {rec.meta['コミット']} | {a['全体']['答え合わせの数（届いた）']['平均']:.0f} | "
+                f"{a['全体']['MAE']['平均']:.3f} | {a['1 km より遠い']['MAE']['平均'] if a['1 km より遠い']['MAE'] else '—'} | "
+                f"{a['全体']['80% 区間に入った割合']['平均']} |\n")
+        log = EXP / "TEST_LOG.md"
+        if not log.exists():
+            log.write_text("# テスト用の地点で答え合わせした記録\n\n回すたびに runner.run が 1 行足す（消さない）。学習 = dev の全地点、"
+                           "答え合わせ = テスト用の福岡市内・支持層に届いた地点（experiments/lib/holdout.py）。\n\n"
+                           "| 日時 | run | コミット | 地点 | MAE | MAE（1 km より遠い） | 80% 区間に入った割合 |\n|---|---|---|---|---|---|---|\n",
+                           encoding="utf-8")
+        with log.open("a", encoding="utf-8") as fh:
+            fh.write(line)
     for kind, agg in results.items():
         print(f"== {exp_id}/{name} {kind}", "  ".join(f"{b}:{agg[b]['MAE']['平均']:.2f}" for b in agg if agg[b]["MAE"]),
               "cov80", agg["全体"]["80% 区間に入った割合"]["平均"], "リーク", leaks[kind])

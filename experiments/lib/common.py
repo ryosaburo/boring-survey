@@ -15,6 +15,7 @@
   ward       福岡市の 7 区で分ける（1 区を答え合わせ、ほかを学習。繰り返しは 1 回）。地点の区は区の境界
              （data/derived/base_fukuoka.geojson）に入るかで決め、同じ工事は最初の孔の区にまとめる。区に入らない
              工事（周りの市町・区の境界の外）は組 -1 とし、いつも学習の側に置く（2026-12-13 追加）。
+  holdout    テスト用の地点（experiments/lib/holdout.py）。BS_TEST=1 のときだけ使い、学習 = dev、答え合わせ = test。
   答え合わせ 福岡市内の地点（in_city=1）だけ。周りの市町の地点は組の割り当てを同じ規則で受け、
              自分の組が答え合わせの回には学習からも外す。
   リークの数 毎回、答え合わせの地点のうち「同じ工事の孔が学習の側にある」数と「50 m 以内に学習の孔がある」数を
@@ -26,6 +27,7 @@
 import csv
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +42,7 @@ LAT0, LON0 = 33.6, 130.4
 EXCLUDE_FLAG_ELEV = True
 BANDS = [(0, 0.25, "0〜250 m"), (0.25, 0.5, "250〜500 m"), (0.5, 1.0, "500 m〜1 km"), (1.0, 1e9, "1 km より遠い")]
 SPLITS = {"spatial": {"reps": 5, "n_fold": 5}, "spatial_point": {"reps": 5, "n_fold": 5},
-          "random": {"reps": 5, "n_fold": 5}, "ward": {"reps": 1, "n_fold": 7}}
+          "random": {"reps": 5, "n_fold": 5}, "ward": {"reps": 1, "n_fold": 7}, "holdout": {"reps": 1, "n_fold": 1}}
 N_FOLD, N_REP = 5, 5
 
 
@@ -54,11 +56,31 @@ def wards():
     return [(f["properties"]["name"], shape(f["geometry"])) for f in G["features"] if f["properties"].get("city")]
 
 
-def load():
+def holdout_part():
+    """experiments/lib/holdout_sites.csv（holdout.py が 1 回だけ作る）の site → dev / test。"""
+    return {r["site"]: r["part"] for r in csv.DictReader((EXP / "lib" / "holdout_sites.csv").open(encoding="utf-8"))}
+
+
+def test_mode():
+    """環境変数 BS_TEST=1 のときだけ、テスト用の地点を読み込み、学習 = dev・答え合わせ = test で 1 回だけ回す。"""
+    return os.environ.get("BS_TEST") == "1"
+
+
+def load(part=None):
+    """part="dev"（既定）: テスト用の地点を除く。part="all": dev と test の両方（テストを回すときだけ）。
+    既定は BS_TEST=1 なら all、それ以外は dev。E00〜E10 の結果は、テスト用の地点を分ける前（全地点）の値である。"""
     from shapely.geometry import Point
+    part = part or ("all" if test_mode() else "dev")
     rows = [r for r in csv.DictReader((D / "sites.csv").open(encoding="utf-8")) if r["use"] == "1"]
     if EXCLUDE_FLAG_ELEV:
         rows = [r for r in rows if r["flag_elev"] != "1"]
+    H = holdout_part()
+    missing = [r["site"] for r in rows if r["site"] not in H]
+    assert not missing, f"holdout_sites.csv に無い地点がある（{len(missing)} 件、例 {missing[:3]}）"
+    for r in rows:
+        r["part"] = H[r["site"]]
+    if part == "dev":
+        rows = [r for r in rows if r["part"] == "dev"]
     W = wards()
     for r in rows:
         r["x"] = (float(r["lon"]) - LON0) * KX
@@ -84,6 +106,8 @@ def leak_stats(rows, f, k, train_mask):
 
 def folds(rows, kind, seed):
     """各地点の組の番号を返す（ward では区に入らない工事は -1）。"""
+    if kind == "holdout":  # 組 0 = テスト用の地点（答え合わせ）、組 1 = dev（学習）
+        return np.array([0 if r["part"] == "test" else 1 for r in rows])
     if kind == "ward":
         first = {}
         for r in rows:
