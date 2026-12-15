@@ -55,9 +55,9 @@ def inv(y, target):
 class Feats:
     """近くの地点の特徴を作る。c は runner.Ctx、extra は地点ごとの特徴の行列（地形・層）、aux は追加の表。"""
 
-    def __init__(self, c, extra, extra_names, groups, aux):
-        self.c, self.extra, self.groups, self.aux = c, extra, set(groups), aux
-        self.names = ["x", "y"] + [f"z{i+1}" for i in range(K)] + [f"d{i+1}" for i in range(K)] + ["z_mean5", "z_std5", "idw16", "n_500m"]
+    def __init__(self, c, extra, extra_names, groups, aux, k=K):
+        self.c, self.extra, self.groups, self.aux, self.k = c, extra, set(groups), aux, k
+        self.names = ["x", "y"] + [f"z{i+1}" for i in range(k)] + [f"d{i+1}" for i in range(k)] + ["z_mean5", "z_std5", "idw16", "n_500m"]
         if "elevadj" in self.groups:
             self.names += [f"adj{i+1}" for i in range(K)] + ["adj_mean5", "adj_idw16", "ddem1"]
         if "dir" in self.groups:
@@ -86,7 +86,8 @@ class Feats:
         pk = pool[idx[:, :16]]
         zk = z[pk]
         w = 1.0 / np.maximum(dk, 1e-3)
-        f = [xy[target], zk[:, :K], dk[:, :K], zk[:, :K].mean(1, keepdims=True), zk[:, :K].std(1, keepdims=True),
+        kk = self.k  # 近い孔の値と距離を何本まで並べるか（既定 5。E27 で 3・8）。平均と標準偏差も同じ本数で
+        f = [xy[target], zk[:, :kk], dk[:, :kk], zk[:, :kk].mean(1, keepdims=True), zk[:, :kk].std(1, keepdims=True),
              ((w * zk).sum(1) / w.sum(1))[:, None], (d < 0.5).sum(1, keepdims=True)]
         if "elevadj" in self.groups:
             dem = self.aux["dem"]
@@ -176,12 +177,16 @@ def proj_weight(proj, idx, kind):
     return w / w.mean()
 
 
-def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None, ens=(), pw=None):
+def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None, ens=(), pw=None,
+               k=K, offset=None):
     """runner.run に渡す推定。区間は gbm.py の conformal_log と同じ（内側の残差を log(1 + 深さ) で測り、距離の帯ごとの 10%・90% 点）。"""
     G = GRID_BASE if grid == "base" else GRID_WIDE
 
     def model(c, tr, te):
-        F = Feats(c, extra, extra_names, groups, aux or {})
+        F = Feats(c, extra, extra_names, groups, aux or {}, k)
+        # offset: 特徴の列（例 idw16）からのずれを学び、推定にその列を足して戻す（E28）。深さのまま学ぶときだけ
+        assert offset is None or (target == "depth" and cens_rows is None and not ens)
+        jo = F.names.index(offset) if offset else None
         need_cens = "cens" in F.groups or cens_rows is not None
         cens_all = np.array([i for i in getattr(c, "train_all", []) if not c.reached[i]], dtype=int) if need_cens else np.array([], int)
         yt = fwd(c.z, target)
@@ -199,8 +204,9 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
             Xte = F.build(itr, ite, False, ic)
             rd += list(cdist(c.xy[ite], c.xy[itr]).min(1))
             wi = proj_weight(c.proj, itr, pw)
+            otr, ote = (Xtr[:, jo], Xte[:, jo]) if offset else (0, 0)
             for p in G:
-                pr = inv(fit_predict(p, Xtr, yt[itr], Xte, 1, wi)[0], target)
+                pr = inv(fit_predict(p, Xtr, yt[itr] - otr, Xte, 1, wi)[0] + ote, target)
                 err[p] += list(np.abs(pr - c.z[ite]))
                 res[p] += list(np.log1p(np.maximum(c.z[ite], 0)) - np.log1p(np.maximum(pr, 0)))
                 if ens:
@@ -230,7 +236,11 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
         else:
             ytr_all = yt[tr]
             wtr = proj_weight(c.proj, tr, pw)
-        praw, m = fit_predict(best, Xtr, ytr_all, Xte, bag, wtr)
+        if offset:
+            praw, m = fit_predict(best, Xtr, ytr_all - Xtr[:, jo], Xte, bag, wtr)
+            praw = praw + Xte[:, jo]
+        else:
+            praw, m = fit_predict(best, Xtr, ytr_all, Xte, bag, wtr)
         pm = inv(praw, target)
         if ens:
             pm = wts[0] * pm + sum(w * other_predict(e, c, tr, te, Xtr[:len(tr)], Xte, yt, target) for w, e in zip(wts[1:], ens) if w > 0)
