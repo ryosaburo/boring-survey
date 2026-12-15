@@ -145,6 +145,20 @@ def main():
     rows = list(city_rows(elev)) + list(kuni_rows(elev, spt_out, lay_out))
     why = Counter()
     kept = []
+    # E33（2026-12-15）：標高のずれの地点を確かめた結果（data/derived/site_overrides.csv、experiments/E33_flag_check/apply.py）。
+    # move は緯度経度と 5 m 標高を直す。local_bm は孔口標高を仮の基準とみなす。ground_changed は印だけ付ける（flag_elev=1 のまま）。
+    ov = {o["site"]: o for o in csv.DictReader((D / "site_overrides.csv").open(encoding="utf-8"))} if (D / "site_overrides.csv").exists() else {}
+    for r in rows:
+        o = ov.get(r["site"], {})
+        if o.get("kind") == "move":
+            r["lat"], r["lon"], r["dem_m"] = float(o["lat"]), float(o["lon"]), float(o["dem_m"])
+        if o.get("kind") == "local_bm":
+            r["elev_local_bm"] = 1
+        r["ground_changed"] = int(o.get("kind") == "ground_changed")
+        # 孔口標高が仮の基準の地点は、特徴に使う標高（elev_m）を 5 m 標高にする。書かれた値は elev_written に残す
+        r["elev_written"] = r["elev_m"]
+        if r["elev_local_bm"] and r["dem_m"] is not None:
+            r["elev_m"] = r["dem_m"]
     for r in rows:
         r["elev_plus100"] = 0
         if r["elev_m"] is not None and r["dem_m"] is not None and 95 <= r["elev_m"] - r["dem_m"] <= 105:

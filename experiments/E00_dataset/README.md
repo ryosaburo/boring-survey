@@ -24,4 +24,4 @@
 
 ## 残っていること
 
-- 標高の差が 5 m 以上の 98 地点（福岡市内）を人が確かめ、戻せるものを戻す（確かめのページ：https://claude.ai/artifact/MBuKQcFk8ZcmTSoH6u662v）。
+- ~~標高の差が 5 m 以上の 98 地点（福岡市内）を確かめる~~ → E33 で確かめ、7 地点を戻した（2026-12-15。`data/derived/site_overrides.csv`、`scripts/build_dataset.py`）。孔口標高が仮の基準の地点は、特徴に使う標高（elev_m）を 5 m 標高にし、書かれた値は elev_written に残した。
