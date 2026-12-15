@@ -30,15 +30,8 @@ def write(name, rows):
     print(name, len(rows))
 
 
-def main():
-    G = list(csv.DictReader((ROOT / "data" / "gsj" / "strata_2013.csv").open(encoding="utf-8")))
-    S = [r for r in csv.DictReader((D / "sites.csv").open(encoding="utf-8")) if r["lat"]]
-    gxy = np.array([[(float(g["lon"]) - LON0) * KX, (float(g["lat"]) - LAT0) * KY] for g in G])
-    sxy = np.array([[(float(r["lon"]) - LON0) * KX, (float(r["lat"]) - LAT0) * KY] for r in S])
-    dem = np.array([float(r["dem_m"]) if r["dem_m"] != "" else (float(r["elev_m"]) if r["elev_m"] != "" else np.nan) for r in S])
-    rows, _ = features(G, gxy, sxy, dem, R)
-    write("gsj_features_r20_dem.csv", [{"site": s["site"], **r} for r, s in zip(rows, S)])
-
+def hdep_rows(G, gxy, sxy):
+    """地点（sxy: km）ごとに、近い 8 孔（20 m 以内は除く）の「孔口からの層の深さ」の距離の 2 乗の逆数の重み付き平均。"""
     top = np.array([float(g["elev_top"]) for g in G])
     V = surfaces(G)
     tree = cKDTree(gxy)
@@ -47,7 +40,7 @@ def main():
     for s in range(len(sxy)):
         ok = dd[s] > R
         d, i = dd[s][ok], ii[s][ok]
-        row = {"site": S[s]["site"]}
+        row = {}
         for key, _ in SURF:
             v, c = V[key]
             sel = (c[i] == 0) & ~np.isnan(v[i])
@@ -58,6 +51,19 @@ def main():
             else:
                 row[f"gsh_{key}_depth"] = ""
         out.append(row)
+    return out
+
+
+def main():
+    G = list(csv.DictReader((ROOT / "data" / "gsj" / "strata_2013.csv").open(encoding="utf-8")))
+    S = [r for r in csv.DictReader((D / "sites.csv").open(encoding="utf-8")) if r["lat"]]
+    gxy = np.array([[(float(g["lon"]) - LON0) * KX, (float(g["lat"]) - LAT0) * KY] for g in G])
+    sxy = np.array([[(float(r["lon"]) - LON0) * KX, (float(r["lat"]) - LAT0) * KY] for r in S])
+    dem = np.array([float(r["dem_m"]) if r["dem_m"] != "" else (float(r["elev_m"]) if r["elev_m"] != "" else np.nan) for r in S])
+    rows, _ = features(G, gxy, sxy, dem, R)
+    write("gsj_features_r20_dem.csv", [{"site": s["site"], **r} for r, s in zip(rows, S)])
+
+    out = [{"site": S[s]["site"], **r} for s, r in enumerate(hdep_rows(G, gxy, sxy))]
     write("gsj_features_r20_hdep.csv", out)
 
 
