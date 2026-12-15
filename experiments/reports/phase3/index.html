@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>支持層の深さの推定 第 3 期の結果（分け方・近い帯・空中写真）</title><style>
+body{font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;margin:0;color:#1d2433;line-height:1.75} main{max-width:980px;margin:0 auto;padding:24px 20px 60px}
+h1{font-size:28px;line-height:1.35} h2{font-size:21px;margin-top:1.8em;border-top:1px solid #dde;padding-top:.8em}
+table{border-collapse:collapse;font-size:14px;width:100%} td,th{padding:5px 8px;border-bottom:1px solid #e6e8ee;text-align:left} .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.b{width:22%} .bar{display:inline-block;height:14px;border-radius:0 3px 3px 0} .claim{background:#eef1f5;padding:10px 14px;border-radius:6px;font-size:14px;margin:8px 0}
+td.plot{position:relative;width:36%;height:26px} .axis{position:absolute;top:2px;bottom:2px;border-left:1px solid #889} .ci{position:absolute;top:12px;height:2px;background:#2a6fb0}
+.dot{position:absolute;top:8px;width:10px;height:10px;border-radius:50%;background:#2a6fb0} .sub{color:#556;font-size:14px}
+</style></head><body><main>
+<p class=sub>福岡市の支持層（N 値 50）の深さの推定　第 3 期の結果（2026-12-15）</p>
+<h1>ランダムに分けると MAE は 3.82 m まで下がるが、それは 50 m 以内の孔の分。空中写真では下がらなかった</h1>
+<p>いまのいちばん（3 つのモデルの平均、工事＋1 km ブロックで分けた 576 地点）の MAE は 4.52 m。今回は、分け方だけを変えた値を並べ（E35）、近い帯の誤差の内訳を数え（E36）、空中写真を足した（E37）。</p>
+
+<h2>図 1　分け方だけを変えた MAE（E35）</h2>
+<div class=claim><b>この図の主張：</b>ランダムに分けると 0.70 m 下がった。同じ工事の孔が半分ある「ブロックだけ」でもほとんど下がらないので、下がった分は 50 m 以内の孔による。<br>
+<b>数えているもの：</b>1 行が分け方。棒は MAE（m、5 回の平均、端は 5 m）。% は答え合わせの (回, 地点) のうち、50 m 以内に学習の孔がある割合と、同じ工事の孔が学習にある割合。</div>
+<table><tr><th>分け方</th><th>MAE</th><th class=n>MAE（m）</th><th class=n>50 m 以内</th><th class=n>同じ工事</th></tr><tr><td>ランダム</td><td class=b><span class=bar style="width:76.4%;background:#2a6fb0"></span></td><td class=n>3.82 ± 0.01</td><td class=n>63%</td><td class=n>91%</td></tr><tr><td>ブロックだけ</td><td class=b><span class=bar style="width:89.5%;background:#2a6fb0"></span></td><td class=n>4.47 ± 0.04</td><td class=n>6%</td><td class=n>54%</td></tr><tr><td>工事だけ</td><td class=b><span class=bar style="width:89.7%;background:#2a6fb0"></span></td><td class=n>4.49 ± 0.08</td><td class=n>12%</td><td class=n>0%</td></tr><tr><td>工事＋ブロック（今）</td><td class=b><span class=bar style="width:90.5%;background:#2a6fb0"></span></td><td class=n>4.52 ± 0.10</td><td class=n>6%</td><td class=n>0%</td></tr></table>
+<p>東京の先行研究の条件（入力は位置と標高だけ、ランダム 7:2:1、20 回）にそろえると 4.23 ± 0.50 m、本当の深さが 6〜12 m の地点だけで 2.77 m であった（論文は 1.26 m）。福岡の深さの標準偏差は 8.17 m で、6〜12 m の地点は 27% しかない。</p>
+
+<h2>図 2　学習の地点からの距離の帯ごとの MAE（E36）</h2>
+<div class=claim><b>この図の主張：</b>近い帯の MAE が高いのは、下に柔らかい層がある地点と、すぐ隣でも深さが違う地点が多いため。中身をそろえると、遠い帯のほうが高い。<br>
+<b>数えているもの：</b>1 行が距離の帯（その回の学習の市内の地点までの距離の 5 回の平均）。青は MAE、紫は柔らかい層 × 深さの帯の割合を全地点にそろえた MAE（端は 6 m）。右端は 250 m 以内の別の工事の孔との深さの差の平均（m）。</div>
+<table><tr><th>帯</th><th class=n>地点</th><th>MAE</th><th class=n></th><th>そろえた MAE</th><th class=n></th><th class=n>柔らかい層</th><th class=n>隣の孔との差</th></tr><tr><td>0〜250 m</td><td class=n>168</td><td class=b><span class=bar style="width:88.8%;background:#2a6fb0"></span></td><td class=n>5.33</td><td class=b><span class=bar style="width:81.3%;background:#8a6fb0"></span></td><td class=n>4.88</td><td class=n>26%</td><td class=n>6.81</td></tr><tr><td>250〜500 m</td><td class=n>115</td><td class=b><span class=bar style="width:77.3%;background:#2a6fb0"></span></td><td class=n>4.64</td><td class=b><span class=bar style="width:74.8%;background:#8a6fb0"></span></td><td class=n>4.49</td><td class=n>24%</td><td class=n>4.46</td></tr><tr><td>500 m〜1 km</td><td class=n>155</td><td class=b><span class=bar style="width:60.0%;background:#2a6fb0"></span></td><td class=n>3.60</td><td class=b><span class=bar style="width:61.2%;background:#8a6fb0"></span></td><td class=n>3.67</td><td class=n>18%</td><td class=n>3.33</td></tr><tr><td>1 km より遠い</td><td class=n>138</td><td class=b><span class=bar style="width:74.8%;background:#2a6fb0"></span></td><td class=n>4.49</td><td class=b><span class=bar style="width:88.3%;background:#8a6fb0"></span></td><td class=n>5.30</td><td class=n>16%</td><td class=n>3.15</td></tr></table>
+
+<h2>図 3　空中写真を足した差（E37）</h2>
+<div class=claim><b>この図の主張：</b>今の写真・古い写真・すべての、どれを足しても MAE は下がらず、区をまるごと抜いた交差検証と 20 m より深い地点では上がった。<br>
+<b>数えているもの：</b>1 行が run。点は基準（いまのいちばん、4.52 m）との差の 5 回の平均（m、右ほど下がった、端は ±0.25）、線は ±1 標準偏差。右の 2 列は区の MAE（基準 5.14）と、本当の深さが 20 m を超える地点の MAE（基準 7.47）。</div>
+<table><tr><th>足した写真</th><th>差</th><th class=n>差（m）</th><th class=n>区</th><th class=n>20 m 超</th></tr><tr><td>今の写真</td><td class=plot><span class=axis style="left:50.0%"></span><span class=ci style="left:40.0%;width:16.0%"></span><span class=dot style="left:calc(48.0% - 5px)"></span></td><td class=n>-0.010 ± 0.040（2/5）</td><td class=n>5.36</td><td class=n>7.66</td></tr><tr><td>古い写真（3 時期）</td><td class=plot><span class=axis style="left:50.0%"></span><span class=ci style="left:21.4%;width:35.6%"></span><span class=dot style="left:calc(39.2% - 5px)"></span></td><td class=n>-0.054 ± 0.089（1/5）</td><td class=n>5.34</td><td class=n>7.76</td></tr><tr><td>4 時期すべて</td><td class=plot><span class=axis style="left:50.0%"></span><span class=ci style="left:30.6%;width:27.2%"></span><span class=dot style="left:calc(44.2% - 5px)"></span></td><td class=n>-0.029 ± 0.068（1/5）</td><td class=n>5.36</td><td class=n>7.85</td></tr></table>
+<p>写真は地理院タイル（今・1974〜78・1961〜69・1945〜50 年）を、学習済みの画像のモデル（DINOv2 small）で数値の列にし、福岡市の 250 m の格子の画像だけで主成分に縮めた（答えは使っていない）。</p>
+
+<h2>次</h2>
+<ul><li>20 m より深い地点の 80% 区間を、深さの帯ごとに作る（E38）。</li>
+<li>支持層の定義（N 値 50 が下 3 m も続く最初の深さ）を変えるかは、まだ決まっていない。下に柔らかい層がある地点の外れは、定義で扱いが変わる。</li></ul>
+<p class=sub>作り方：experiments/reports/make_phase3_page.py。台帳：experiments/LEDGER.md の E35〜E37。</p>
+</main></body></html>
