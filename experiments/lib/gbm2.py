@@ -20,6 +20,9 @@
   None     使わない（gbm.py と同じ）
   "lb"     学習の組の届かなかった地点を、目的の値 = 下限（掘った深さ）として学習の行に足す
   "lb_w"   同じだが、重みを 0.5 にする
+合わせる（E20、ens）:
+  ("rf", "krig") など。内側の交差検証の外した組の推定で、LightGBM と相手の推定を合わせる重み（和 1、0.1 刻み）を MAE が最小に
+  なるように選び、区間の残差も合わせた推定で測る。
 学び方（E15）:
   target   "depth"（そのまま）/ "log"（log(1 + 深さ) を学んで戻す）/ "sqrt"
   grid     "base"（gbm.py の 12 通り）/ "wide"（学習率・葉の最小の数・列の割合も探す）
@@ -148,7 +151,14 @@ def fit_predict(params, Xtr, ytr, Xte, bag, w=None):
     return out, m
 
 
-def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None):
+def simplex(n, step=0.1):
+    """和が 1 の重みの組（step 刻み）。"""
+    import itertools
+    m = int(round(1 / step))
+    return [tuple(x / m for x in t) for t in itertools.product(range(m + 1), repeat=n) if sum(t) == m]
+
+
+def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None, ens=()):
     """runner.run に渡す推定。区間は gbm.py の conformal_log と同じ（内側の残差を log(1 + 深さ) で測り、距離の帯ごとの 10%・90% 点）。"""
     G = GRID_BASE if grid == "base" else GRID_WIDE
 
@@ -159,8 +169,9 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
         yt = fwd(c.z, target)
         # 内側の交差検証でパラメータを選び、選んだパラメータの内側の残差（log）を集める
         g, gc = inner_groups(c.xy, c.proj, tr, cens_all)
-        err, res = defaultdict(list), defaultdict(list)
-        rd = []
+        err, res, oof = defaultdict(list), defaultdict(list), defaultdict(list)
+        rd, zs = [], []
+        oof_o = {e: [] for e in ens}
         for k in range(4):
             itr, ite = tr[g != k], tr[g == k]
             if len(ite) == 0:
@@ -173,7 +184,20 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
                 pr = inv(fit_predict(p, Xtr, yt[itr], Xte, 1)[0], target)
                 err[p] += list(np.abs(pr - c.z[ite]))
                 res[p] += list(np.log1p(np.maximum(c.z[ite], 0)) - np.log1p(np.maximum(pr, 0)))
+                if ens:
+                    oof[p] += list(pr)
+            for e in ens:
+                oof_o[e] += list(other_predict(e, c, itr, ite, Xtr, Xte, yt, target))
+            zs += list(c.z[ite])
         best = min(G, key=lambda p: np.mean(err[p]))
+        wts = None
+        if ens:
+            # 内側の推定（外した組）を合わせる重みを、MAE が最小になるように 0.1 刻みで選ぶ
+            P = np.array([oof[best]] + [oof_o[e] for e in ens])
+            zs_ = np.array(zs)
+            wts = min(simplex(len(P)), key=lambda w: np.mean(np.abs(np.array(w) @ P - zs_)))
+            comb = np.array(wts) @ P
+            res[best] = list(np.log1p(np.maximum(zs_, 0)) - np.log1p(np.maximum(comb, 0)))
         res, rd = np.array(res[best]), np.array(rd)
         Xtr = F.build(tr, tr, True, cens_all if need_cens else None)
         Xte = F.build(tr, te, False, cens_all if need_cens else None)
@@ -188,6 +212,8 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
             ytr_all = yt[tr]
         praw, m = fit_predict(best, Xtr, ytr_all, Xte, bag, wtr)
         pm = inv(praw, target)
+        if ens:
+            pm = wts[0] * pm + sum(w * other_predict(e, c, tr, te, Xtr[:len(tr)], Xte, yt, target) for w, e in zip(wts[1:], ens) if w > 0)
         dte = cdist(c.xy[te], c.xy[tr]).min(1)
         pl, ph = np.empty(len(te)), np.empty(len(te))
         for a_, b_ in zip([0, 0.25, 1.0], [0.25, 1.0, 1e9]):
@@ -199,8 +225,20 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
             base = np.log1p(np.maximum(pm[sel], 0))
             pl[sel], ph[sel] = np.expm1(base + q[0]), np.expm1(base + q[1])
         imp = dict(zip(F.names, map(float, m.booster_.feature_importance("gain"))))
-        return {"pred": pm, "lo": pl, "hi": ph, "importance": imp, "params": best}
+        return {"pred": pm, "lo": pl, "hi": ph, "importance": imp, "params": best if not ens else (best, tuple(wts))}
     return model
+
+
+def other_predict(e, c, itr, ite, Xtr, Xte, yt, target):
+    """合わせる相手のモデルの推定（深さ）。rf: ランダムフォレスト（同じ特徴）、krig: クリギング（位置と深さだけ）。"""
+    if e == "rf":
+        from sklearn.ensemble import RandomForestRegressor
+        m = RandomForestRegressor(n_estimators=300, min_samples_leaf=3, max_features=0.5, random_state=0, n_jobs=BASE["n_jobs"]).fit(Xtr, yt[itr])
+        return inv(m.predict(Xte), target)
+    if e == "krig":
+        from baselines import Kriging
+        return Kriging().fit(c.xy[itr], c.z[itr], c.proj[itr]).predict(c.xy[ite])[0]
+    raise ValueError(e)
 
 
 def load_aux(rows):
