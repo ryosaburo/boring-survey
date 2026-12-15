@@ -1,0 +1,190 @@
+"""第 2 期（E13〜）の LightGBM。gbm.py（E02〜E11）と同じ作りに、近くの地点の特徴の追加と学び方の切り替えを足した。
+追加を何も指定しないときは、gbm.gbm_model(extra, cols, inner="spatial", interval="conformal_log") と同じ推定になる
+（E13/same_as_e11 で確かめる）。
+
+近くの地点の特徴の決まり（gbm.py と同じ）:
+  pool = その回の学習の組の、支持層に届いた地点。学習の行では同じ工事の地点を pool から除いて作る。
+  答え合わせの地点の値（深さ・N 値・層）はどの形でも使わない。aux の表の値は pool の地点のものだけを使う。
+追加の特徴（groups に名前を入れる）:
+  elevadj  近い地点の支持層の標高を自分の地点に引き継いだ深さ = 近い地点の深さ + (自分の 5 m 標高 − 近い地点の 5 m 標高)。
+           近い 5 地点の値、その平均、近い 16 地点の距離の逆数の重み付き平均、一番近い地点との標高の差。
+  dir      近い 3 地点への向き（東西・南北の差、km）。
+  samelf   自分と同じ地形の分類（自然地形）の pool の地点で一番近いものの深さと距離、近い 5 地点のうち同じ分類の数。
+  nthr     近い 5 地点の「N 値 30 以上・20 以上が初めて出た深さ」の一番近いものの値と平均（spt_depths.csv）。
+  cens     学習の組の「届かなかった地点」（深さは下限）で一番近いものの下限と距離、500 m 以内の数。
+           内側の交差検証では、届かなかった地点も内側の組に入れ（同じブロック・同じ工事の規則）、内側の答え合わせの組のものは使わない。
+学び方（E14）:
+  target   "depth"（そのまま）/ "log"（log(1 + 深さ) を学んで戻す）/ "sqrt"
+  grid     "base"（gbm.py の 12 通り）/ "wide"（学習率・葉の最小の数・列の割合も探す）
+  bag      乱数を変えた木の数（推定は平均）。1 なら gbm.py と同じ
+"""
+import os
+import warnings
+from collections import defaultdict
+
+import lightgbm as lgb
+import numpy as np
+from scipy.spatial.distance import cdist
+
+warnings.filterwarnings("ignore")
+K = 5
+GRID_BASE = [(nl, ne, obj, 0.03, 20, 0.8) for nl in (7, 15, 31) for ne in (150, 400) for obj in ("l2", "l1")]
+GRID_WIDE = [(nl, ne, obj, lr, mcs, cs) for nl in (7, 15, 31) for ne, lr in ((400, 0.03), (1200, 0.01)) for obj in ("l1", "huber")
+             for mcs in (10, 20, 40) for cs in (0.5, 0.8)]
+BASE = dict(subsample=0.8, subsample_freq=1, random_state=0, verbose=-1, n_jobs=int(os.environ.get("GBM_JOBS", 8)))
+
+
+def fwd(y, target):
+    return {"depth": y, "log": np.log1p(np.maximum(y, 0)), "sqrt": np.sqrt(np.maximum(y, 0))}[target]
+
+
+def inv(y, target):
+    return {"depth": y, "log": np.expm1(y), "sqrt": np.maximum(y, 0) ** 2}[target]
+
+
+class Feats:
+    """近くの地点の特徴を作る。c は runner.Ctx、extra は地点ごとの特徴の行列（地形・層）、aux は追加の表。"""
+
+    def __init__(self, c, extra, extra_names, groups, aux):
+        self.c, self.extra, self.groups, self.aux = c, extra, set(groups), aux
+        self.names = ["x", "y"] + [f"z{i+1}" for i in range(K)] + [f"d{i+1}" for i in range(K)] + ["z_mean5", "z_std5", "idw16", "n_500m"]
+        if "elevadj" in self.groups:
+            self.names += [f"adj{i+1}" for i in range(K)] + ["adj_mean5", "adj_idw16", "ddem1"]
+        if "dir" in self.groups:
+            self.names += [f"{a}{i+1}" for i in range(3) for a in ("dx", "dy")]
+        if "samelf" in self.groups:
+            self.names += ["z_samelf", "d_samelf", "n_samelf5"]
+        if "nthr" in self.groups:
+            self.names += ["n30_1", "n30_mean5", "n20_1", "n20_mean5"]
+        if "cens" in self.groups:
+            self.names += ["cens_lb1", "cens_d1", "cens_n500"]
+        self.names += list(extra_names)
+
+    def build(self, pool, target, same_out, cens=None):
+        c, xy, z, proj = self.c, self.c.xy, self.c.z, self.c.proj
+        d = cdist(xy[target], xy[pool])
+        if same_out:
+            d[proj[target][:, None] == proj[pool][None, :]] = np.inf
+        idx = np.argsort(d, axis=1, kind="stable")
+        dk = np.take_along_axis(d, idx[:, :16], axis=1)
+        pk = pool[idx[:, :16]]
+        zk = z[pk]
+        w = 1.0 / np.maximum(dk, 1e-3)
+        f = [xy[target], zk[:, :K], dk[:, :K], zk[:, :K].mean(1, keepdims=True), zk[:, :K].std(1, keepdims=True),
+             ((w * zk).sum(1) / w.sum(1))[:, None], (d < 0.5).sum(1, keepdims=True)]
+        if "elevadj" in self.groups:
+            dem = self.aux["dem"]
+            adj = zk + (dem[target][:, None] - dem[pk])
+            f += [adj[:, :K], adj[:, :K].mean(1, keepdims=True), ((w * adj).sum(1) / w.sum(1))[:, None], (dem[target] - dem[pk[:, 0]])[:, None]]
+        if "dir" in self.groups:
+            f += [np.stack([xy[target, 0] - xy[pk[:, i], 0], xy[target, 1] - xy[pk[:, i], 1]], 1) for i in range(3)]
+        if "samelf" in self.groups:
+            lf = self.aux["lf"]
+            ds = np.where(lf[target][:, None] == lf[pool][None, :], d, np.inf)
+            j = ds.argmin(1)
+            dmin = ds[np.arange(len(target)), j]
+            ok = np.isfinite(dmin)
+            f += [np.where(ok, z[pool[j]], np.nan)[:, None], np.where(ok, dmin, np.nan)[:, None], (lf[pk[:, :K]] == lf[target][:, None]).sum(1, keepdims=True)]
+        if "nthr" in self.groups:
+            n30, n20 = self.aux["n30"], self.aux["n20"]
+            f += [n30[pk[:, 0]][:, None], np.nanmean(n30[pk[:, :K]], 1, keepdims=True), n20[pk[:, 0]][:, None], np.nanmean(n20[pk[:, :K]], 1, keepdims=True)]
+        if "cens" in self.groups:
+            if cens is None or len(cens) == 0:
+                f += [np.full((len(target), 3), np.nan)]
+            else:
+                dc = cdist(xy[target], xy[cens])
+                if same_out:
+                    dc[proj[target][:, None] == proj[cens][None, :]] = np.inf
+                j = dc.argmin(1)
+                dm = dc[np.arange(len(target)), j]
+                ok = np.isfinite(dm)
+                f += [np.where(ok, z[cens[j]], np.nan)[:, None], np.where(ok, dm, np.nan)[:, None], (dc < 0.5).sum(1, keepdims=True)]
+        X = np.hstack([np.asarray(a, float) for a in f])
+        return np.hstack([X, self.extra[target]]) if self.extra is not None else X
+
+
+def inner_groups(xy, proj, tr_idx, other_idx=()):
+    """内側の交差検証の組（0〜3）。gbm.inner_groups(inner="spatial") と同じ乱数の使い方で tr_idx の組を決める。
+    other_idx（届かなかった地点）は、同じ工事があればその組、無ければ自分のブロックの組、どちらも無ければ -1（いつも pool 側）。"""
+    rng = np.random.default_rng(0)
+    ox, oy = rng.uniform(0, 1, 2)
+    key = lambda i: (int(np.floor(xy[i, 0] + ox)), int(np.floor(xy[i, 1] + oy)))  # noqa: E731
+    keys = [key(i) for i in tr_idx]
+    blocks = sorted(set(keys))
+    bm = dict(zip(blocks, rng.permutation(len(blocks)) % 4))
+    first = {}
+    for i, k in zip(tr_idx, keys):
+        first.setdefault(proj[i], bm[k])
+    g = np.array([first[proj[i]] for i in tr_idx])
+    go = np.array([first.get(proj[i], bm.get(key(i), -1)) for i in other_idx], dtype=int)
+    return g, go
+
+
+def fit_predict(params, Xtr, ytr, Xte, bag):
+    nl, ne, obj, lr, mcs, cs = params
+    out = np.zeros(len(Xte))
+    for b in range(bag):
+        kw = dict(BASE, random_state=b)
+        m = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective=obj, learning_rate=lr, min_child_samples=mcs, colsample_bytree=cs, **kw).fit(Xtr, ytr)
+        out += m.predict(Xte) / bag
+    return out, m
+
+
+def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1):
+    """runner.run に渡す推定。区間は gbm.py の conformal_log と同じ（内側の残差を log(1 + 深さ) で測り、距離の帯ごとの 10%・90% 点）。"""
+    G = GRID_BASE if grid == "base" else GRID_WIDE
+
+    def model(c, tr, te):
+        F = Feats(c, extra, extra_names, groups, aux or {})
+        need_cens = "cens" in F.groups
+        cens_all = np.array([i for i in getattr(c, "train_all", []) if not c.reached[i]], dtype=int) if need_cens else np.array([], int)
+        yt = fwd(c.z, target)
+        # 内側の交差検証でパラメータを選び、選んだパラメータの内側の残差（log）を集める
+        g, gc = inner_groups(c.xy, c.proj, tr, cens_all)
+        err, res = defaultdict(list), defaultdict(list)
+        rd = []
+        for k in range(4):
+            itr, ite = tr[g != k], tr[g == k]
+            if len(ite) == 0:
+                continue
+            ic = cens_all[gc != k] if need_cens else None
+            Xtr = F.build(itr, itr, True, ic)
+            Xte = F.build(itr, ite, False, ic)
+            rd += list(cdist(c.xy[ite], c.xy[itr]).min(1))
+            for p in G:
+                pr = inv(fit_predict(p, Xtr, yt[itr], Xte, 1)[0], target)
+                err[p] += list(np.abs(pr - c.z[ite]))
+                res[p] += list(np.log1p(np.maximum(c.z[ite], 0)) - np.log1p(np.maximum(pr, 0)))
+        best = min(G, key=lambda p: np.mean(err[p]))
+        res, rd = np.array(res[best]), np.array(rd)
+        Xtr = F.build(tr, tr, True, cens_all if need_cens else None)
+        Xte = F.build(tr, te, False, cens_all if need_cens else None)
+        praw, m = fit_predict(best, Xtr, yt[tr], Xte, bag)
+        pm = inv(praw, target)
+        dte = cdist(c.xy[te], c.xy[tr]).min(1)
+        pl, ph = np.empty(len(te)), np.empty(len(te))
+        for a_, b_ in zip([0, 0.25, 1.0], [0.25, 1.0, 1e9]):
+            r = res[(rd >= a_) & (rd < b_)]
+            if len(r) < 30:
+                r = res
+            q = np.quantile(r, [0.1, 0.9])
+            sel = (dte >= a_) & (dte < b_)
+            base = np.log1p(np.maximum(pm[sel], 0))
+            pl[sel], ph[sel] = np.expm1(base + q[0]), np.expm1(base + q[1])
+        imp = dict(zip(F.names, map(float, m.booster_.feature_importance("gain"))))
+        return {"pred": pm, "lo": pl, "hi": ph, "importance": imp, "params": best}
+    return model
+
+
+def load_aux(rows):
+    """追加の特徴に使う地点ごとの値（rows の順）。dem: 5 m 標高（無ければ孔口標高）、lf: 地形の分類の番号、n30・n20: spt_depths.csv。"""
+    import csv
+    from common import D
+    T = {r["site"]: r for r in csv.DictReader((D / "terrain_features.csv").open(encoding="utf-8"))}
+    S = {r["site"]: r for r in csv.DictReader((D / "spt_depths.csv").open(encoding="utf-8"))}
+    lfs = sorted({k for r in T.values() for k in r if k.startswith("lf_")})
+    dem = np.array([float(r["dem_m"]) if r["dem_m"] != "" else float(r["elev_m"]) for r in rows])
+    lf = np.array([next((j for j, k in enumerate(lfs) if T.get(r["site"], {}).get(k) == "1"), -1) for r in rows])
+    num = lambda s, k: float(S[s][k]) if s in S and S[s][k] != "" else np.nan  # noqa: E731
+    return {"dem": dem, "lf": lf, "n30": np.array([num(r["site"], "n30_depth") for r in rows]),
+            "n20": np.array([num(r["site"], "n20_depth") for r in rows])}

@@ -57,6 +57,8 @@ def run(exp_id, name, model, splits=("spatial",), train="all", config=None, inpu
                 for key, v in leak_stats(rows, f, k, tr).items():
                     lk[key] += v
                 tr_idx, te_idx = np.where(tr)[0], np.where(te)[0]
+                # 学習の組の全地点（届かなかった地点も含む）。gbm2 の cens の特徴だけが使う
+                c.train_all = np.where((f != k) & (c.in_city if train == "city" else True))[0]
                 out = model(c, tr_idx, te_idx)
                 if "importance" in out and kind == "spatial":
                     for n_, v in out["importance"].items():
