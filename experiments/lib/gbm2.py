@@ -178,7 +178,7 @@ def proj_weight(proj, idx, kind):
 
 
 def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None, ens=(), pw=None,
-               k_neigh=K, offset=None):
+               k_neigh=K, offset=None, pbag=0, pfrac=0.8):
     """runner.run に渡す推定。区間は gbm.py の conformal_log と同じ（内側の残差を log(1 + 深さ) で測り、距離の帯ごとの 10%・90% 点）。"""
     G = GRID_BASE if grid == "base" else GRID_WIDE
 
@@ -236,7 +236,17 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
         else:
             ytr_all = yt[tr]
             wtr = proj_weight(c.proj, tr, pw)
-        if offset:
+        if pbag:
+            # 工事を pfrac ずつ抜き出して pbag 個のモデルを学習し、推定を平均する（E31）。特徴（近くの地点の pool）は tr 全体で作ったまま
+            assert not offset and cens_rows is None and wtr is None
+            up = np.unique(c.proj[tr])
+            praw = np.zeros(len(te))
+            for b in range(pbag):
+                keep = set(np.random.default_rng(1000 + b).choice(up, max(1, int(round(pfrac * len(up)))), replace=False))
+                sel = np.array([c.proj[i] in keep for i in tr])
+                pb, m = fit_predict(best, Xtr[sel], ytr_all[sel], Xte, 1)
+                praw += pb / pbag
+        elif offset:
             praw, m = fit_predict(best, Xtr, ytr_all - Xtr[:, jo], Xte, bag, wtr)
             praw = praw + Xte[:, jo]
         else:
