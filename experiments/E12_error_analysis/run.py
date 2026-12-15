@@ -11,6 +11,8 @@
   近い孔どうしの差  別の工事の孔の組で、距離が 50 m 以内・100 m 以内・250 m 以内のもの。組の数と、深さの差の絶対値の平均と中央値。
                   同じ工事の孔の組（50 m 以内）も並べる。近い孔どうしでもこれだけ違う、という「近くの 1 本だけから当てる
                   ときの誤差」の目安であり、推定の誤差の下限そのものではない（地形などで差の一部は説明できる）。
+  掛け合わせ      本当の深さの帯 × 柔らかい層の有無、本当の深さの帯 × 地形の分類。帯ごとの誤差の和が全体の和に占める割合。
+  地点ごとの表    results/sites_<run>.csv（地点・座標・本当・推定・誤差）。地図を作るときに使う。
   外れの大きい地点  誤差の絶対値の上位 20 地点（名前・深さ・推定・地形・一番近い学習の地点までの距離）。
 """
 import argparse
@@ -35,6 +37,10 @@ def group(items, key):
         g[key(it)].append(it)
     return {k: {"地点": len(v), "MAE": round(float(np.mean([x["ae"] for x in v])), 2), "偏り（推定 − 本当）": round(float(np.mean([x["bias"] for x in v])), 2)}
             for k, v in sorted(g.items(), key=lambda kv: -len(kv[1]))}
+
+
+def band(x):
+    return "10 m 以下" if x["z"] <= 10 else ("10〜20 m" if x["z"] <= 20 else "20 m 超")
 
 
 def pairs(rows, maxd, same):
@@ -80,6 +86,10 @@ def main():
         "地形の分類": group(items, lambda x: x["lf"]),
         "区（番号は common.wards の順、-1 は区の外）": group(items, lambda x: x["ward"]),
         "支持層の下に柔らかい層（N 値 30 未満）がある": group(items, lambda x: x["soft"]),
+        "本当の深さの帯 × 支持層の下の柔らかい層": group(items, lambda x: band(x) + "・柔らかい層" + ("あり" if x["soft"] == "1" else "なし")),
+        "本当の深さの帯 × 地形の分類": group(items, lambda x: band(x) + "・" + x["lf"]),
+        "誤差の合計の内訳（帯ごとの絶対誤差の和 / 全体の和）": {k: round(sum(x["ae"] for x in items if band(x) == k) / sum(x["ae"] for x in items), 3)
+                                                     for k in ("10 m 以下", "10〜20 m", "20 m 超")},
         "近い孔どうしの深さの差": {
             "別の工事・50 m 以内": pairs(ev, .05, False), "別の工事・100 m 以内": pairs(ev, .1, False),
             "別の工事・250 m 以内": pairs(ev, .25, False), "同じ工事・50 m 以内": pairs(ev, .05, True)},
@@ -87,6 +97,11 @@ def main():
                                    for x in sorted(items, key=lambda x: -x["ae"])[:20]],
     }
     OUT.mkdir(parents=True, exist_ok=True)
+    with (OUT / ("sites_" + a.run.replace("/", "_") + ".csv")).open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, ["site", "x", "y", "z", "pred", "ae", "bias", "lf", "soft", "ward", "dmin"])
+        w.writeheader()
+        for x in items:
+            w.writerow({k: (round(x[k], 3) if isinstance(x[k], float) else x[k]) for k in w.fieldnames if k in x} | {"x": rows[x["site"]]["x"], "y": rows[x["site"]]["y"]})
     name = "analysis.json" if a.run == "E11/best" else "analysis_" + a.run.replace("/", "_") + ".json"
     (OUT / name).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in out.items() if k not in ("定義", "外れの大きい地点（上位 20）")}, ensure_ascii=False, indent=1))
