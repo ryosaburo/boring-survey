@@ -1,0 +1,21 @@
+{
+ "定義": "E33：標高のずれ（柱状図の孔口標高と 5 m 標高の差が 5 m 以上）で外した福岡市内の地点を、地図と文字起こしで確かめる。\n\n使い方: uv run python experiments/E33_flag_check/check.py\n入力:   data/derived/sites.csv（flag_elev=1・in_city=1・use=1 の地点）、\n        福岡市の boreholes.json（文字起こし：調査名・位置の文字・緯度経度の文字・標高の文字）、\n        KuniJiban の XML（<調査位置住所>・<孔口標高>・<調査名>）、\n        5 m 標高のタイル（data/gsi/tiles/dem5a_png、experiments/features/terrain.py の elev）、\n        国土地理院の逆ジオコーダ（scripts/check_datum.py の Rev。結果は data/derived/revgeo_cache.json に保存）\n出力:   experiments/E33_flag_check/results/check.csv（地点ごと）、results/summary.json（集計と定義）\n\n地点ごとに数えるもの:\n  h          柱状図（文字起こし）の孔口標高。dem はその位置の 5 m 標高。diff = h − dem。\n  addr_ok    柱状図の住所（福岡市は位置の文字、KuniJiban は <調査位置住所>、空なら調査名）に、\n             その位置の町名（逆ジオコーダ、丁目を除く）が入っているか。1 / 0 / 空（住所に町名が書かれていない）。\n  near_m     その位置から 1 km 以内で、5 m 標高が h と 1 m 以内で合う最も近い点までの距離（25 m 格子）。\n  nb_n, nb_h_med, nb_dem_med\n             別の工事の地点（福岡市内外・標高のずれの有無を問わない）で 300 m 以内のものの数、\n             その孔口標高の中央値、その位置の 5 m 標高の中央値。\n  proj_n, proj_diff_med\n             同じ工事の地点の数と、その差（h − dem）の中央値。\n判定（自動。人の確かめの代わりではなく、確かめる順を決めるため）:\n  「位置が違う」     住所が合わない（addr_ok=0）。\n  「標高が違う」     住所が合い、近くの別の工事の孔口標高の中央値が 5 m 標高と 2 m 以内で合い、h と 3 m 以上違う。\n  「どちらも正しい」 住所が合い、近くの別の工事の孔口標高の中央値が h と 2 m 以内で合う（5 m 標高のほうが周りと違う）。\n  「分からない」     上のどれでもない。",
+ "地点": 98,
+ "自動の判定": {
+  "分からない": 67,
+  "位置が違う": 25,
+  "標高が違う": 5,
+  "どちらも正しい": 1
+ },
+ "住所の照合": {
+  "1": 44,
+  "0": 25,
+  "町名なし": 29
+ },
+ "出どころ×位置の取り方": {
+  "city・address": 10,
+  "city・written": 16,
+  "kuni・written_tokyo_converted": 5,
+  "kuni・written": 67
+ }
+}
