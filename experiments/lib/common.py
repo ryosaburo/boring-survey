@@ -43,7 +43,7 @@ EXCLUDE_FLAG_ELEV = True
 SPT_ALT = {}
 BANDS = [(0, 0.25, "0〜250 m"), (0.25, 0.5, "250〜500 m"), (0.5, 1.0, "500 m〜1 km"), (1.0, 1e9, "1 km より遠い")]
 SPLITS = {"spatial": {"reps": 5, "n_fold": 5}, "spatial_point": {"reps": 5, "n_fold": 5},
-          "random": {"reps": 5, "n_fold": 5}, "ward": {"reps": 1, "n_fold": 7}, "holdout": {"reps": 1, "n_fold": 1}}
+          "random": {"reps": 5, "n_fold": 5}, "project": {"reps": 5, "n_fold": 5}, "ward": {"reps": 1, "n_fold": 7}, "holdout": {"reps": 1, "n_fold": 1}}
 N_FOLD, N_REP = 5, 5
 
 
@@ -155,6 +155,10 @@ def folds(rows, kind, seed):
         f = np.arange(len(rows)) % N_FOLD
         rng.shuffle(f)
         return f
+    if kind == "project":  # 工事でまとめてランダムに組に分ける（ブロックは使わない。E35）
+        ps = sorted({r["project"] for r in rows})
+        m = dict(zip(ps, rng.permutation(len(ps)) % N_FOLD))
+        return np.array([m[r["project"]] for r in rows])
     ox, oy = rng.uniform(0, 1, 2)
     keys = [(math.floor(r["x"] + ox), math.floor(r["y"] + oy)) for r in rows]
     blocks = sorted(set(keys))
