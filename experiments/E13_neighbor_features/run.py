@@ -10,6 +10,8 @@ run:
   nthr         近い地点の N 値 30・20 の深さ
   cens         学習の組の届かなかった地点の下限と距離
   all5         上の 5 つを全部
+  soft         近い地点の「支持層のすぐ下に柔らかい層がある」の割合（E12 の分析から 2026-12-15 に足した）
+  c3           近い地点の「N 値 50 が下 3 m も続く深さ」（同上）
 特徴の中身と、リークを避ける決まりは experiments/lib/gbm2.py の冒頭。
 """
 import sys
@@ -38,6 +40,8 @@ G = ["elevadj", "dir", "samelf", "nthr", "cens"]
 RUNS = {"same_as_e11": lambda: go("same_as_e11", [])}
 RUNS.update({g: (lambda g=g: go(g, [g])) for g in G})
 RUNS["all5"] = lambda: go("all5", G)
+RUNS["soft"] = lambda: go("soft", ["soft"])
+RUNS["c3"] = lambda: go("c3", ["c3"])
 
 if __name__ == "__main__":
     main(RUNS)

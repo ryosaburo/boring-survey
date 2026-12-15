@@ -13,7 +13,14 @@
   nthr     近い 5 地点の「N 値 30 以上・20 以上が初めて出た深さ」の一番近いものの値と平均（spt_depths.csv）。
   cens     学習の組の「届かなかった地点」（深さは下限）で一番近いものの下限と距離、500 m 以内の数。
            内側の交差検証では、届かなかった地点も内側の組に入れ（同じブロック・同じ工事の規則）、内側の答え合わせの組のものは使わない。
-学び方（E14）:
+  soft     近い地点の「支持層のすぐ下に N 値 30 未満の層がある」（spt_depths.csv の soft_below50）の、一番近いもの・5 地点の平均・
+           16 地点の距離の逆数の重み付き平均（E12 で、この地点の誤差が大きかったため）
+  c3       近い地点の「N 値 50 以上が下 3 m も続く最初の深さ」（n50c3_depth）の、一番近いもの・5 地点の平均・16 地点の重み付き平均
+届かなかった地点の行（E18、cens_rows）:
+  None     使わない（gbm.py と同じ）
+  "lb"     学習の組の届かなかった地点を、目的の値 = 下限（掘った深さ）として学習の行に足す
+  "lb_w"   同じだが、重みを 0.5 にする
+学び方（E15）:
   target   "depth"（そのまま）/ "log"（log(1 + 深さ) を学んで戻す）/ "sqrt"
   grid     "base"（gbm.py の 12 通り）/ "wide"（学習率・葉の最小の数・列の割合も探す）
   bag      乱数を変えた木の数（推定は平均）。1 なら gbm.py と同じ
@@ -58,6 +65,10 @@ class Feats:
             self.names += ["n30_1", "n30_mean5", "n20_1", "n20_mean5"]
         if "cens" in self.groups:
             self.names += ["cens_lb1", "cens_d1", "cens_n500"]
+        if "soft" in self.groups:
+            self.names += ["soft_1", "soft_mean5", "soft_idw16"]
+        if "c3" in self.groups:
+            self.names += ["c3_1", "c3_mean5", "c3_idw16"]
         self.names += list(extra_names)
 
     def build(self, pool, target, same_out, cens=None):
@@ -99,6 +110,13 @@ class Feats:
                 dm = dc[np.arange(len(target)), j]
                 ok = np.isfinite(dm)
                 f += [np.where(ok, z[cens[j]], np.nan)[:, None], np.where(ok, dm, np.nan)[:, None], (dc < 0.5).sum(1, keepdims=True)]
+        if "soft" in self.groups:
+            sb = self.aux["soft"][pk]
+            f += [sb[:, :1], np.nanmean(sb[:, :K], 1, keepdims=True), (np.nansum(w * sb, 1) / w.sum(1))[:, None]]
+        if "c3" in self.groups:
+            c3 = self.aux["c3"][pk]
+            ww = np.where(np.isnan(c3), 0, w)
+            f += [c3[:, :1], np.nanmean(c3[:, :K], 1, keepdims=True), (np.nansum(ww * np.nan_to_num(c3), 1) / np.maximum(ww.sum(1), 1e-9))[:, None]]
         X = np.hstack([np.asarray(a, float) for a in f])
         return np.hstack([X, self.extra[target]]) if self.extra is not None else X
 
@@ -120,23 +138,23 @@ def inner_groups(xy, proj, tr_idx, other_idx=()):
     return g, go
 
 
-def fit_predict(params, Xtr, ytr, Xte, bag):
+def fit_predict(params, Xtr, ytr, Xte, bag, w=None):
     nl, ne, obj, lr, mcs, cs = params
     out = np.zeros(len(Xte))
     for b in range(bag):
         kw = dict(BASE, random_state=b)
-        m = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective=obj, learning_rate=lr, min_child_samples=mcs, colsample_bytree=cs, **kw).fit(Xtr, ytr)
+        m = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective=obj, learning_rate=lr, min_child_samples=mcs, colsample_bytree=cs, **kw).fit(Xtr, ytr, sample_weight=w)
         out += m.predict(Xte) / bag
     return out, m
 
 
-def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1):
+def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None):
     """runner.run に渡す推定。区間は gbm.py の conformal_log と同じ（内側の残差を log(1 + 深さ) で測り、距離の帯ごとの 10%・90% 点）。"""
     G = GRID_BASE if grid == "base" else GRID_WIDE
 
     def model(c, tr, te):
         F = Feats(c, extra, extra_names, groups, aux or {})
-        need_cens = "cens" in F.groups
+        need_cens = "cens" in F.groups or cens_rows is not None
         cens_all = np.array([i for i in getattr(c, "train_all", []) if not c.reached[i]], dtype=int) if need_cens else np.array([], int)
         yt = fwd(c.z, target)
         # 内側の交差検証でパラメータを選び、選んだパラメータの内側の残差（log）を集める
@@ -159,7 +177,16 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
         res, rd = np.array(res[best]), np.array(rd)
         Xtr = F.build(tr, tr, True, cens_all if need_cens else None)
         Xte = F.build(tr, te, False, cens_all if need_cens else None)
-        praw, m = fit_predict(best, Xtr, yt[tr], Xte, bag)
+        wtr = None
+        if cens_rows is not None and len(cens_all):
+            # 届かなかった地点の行：特徴は学習の行と同じ作り方（pool は届いた地点、同じ工事を除く）、目的の値は下限
+            Xc = F.build(tr, cens_all, True, cens_all)
+            Xtr = np.vstack([Xtr, Xc])
+            ytr_all = np.concatenate([yt[tr], yt[cens_all]])
+            wtr = np.concatenate([np.ones(len(tr)), np.full(len(cens_all), 0.5 if cens_rows == "lb_w" else 1.0)])
+        else:
+            ytr_all = yt[tr]
+        praw, m = fit_predict(best, Xtr, ytr_all, Xte, bag, wtr)
         pm = inv(praw, target)
         dte = cdist(c.xy[te], c.xy[tr]).min(1)
         pl, ph = np.empty(len(te)), np.empty(len(te))
@@ -187,4 +214,6 @@ def load_aux(rows):
     lf = np.array([next((j for j, k in enumerate(lfs) if T.get(r["site"], {}).get(k) == "1"), -1) for r in rows])
     num = lambda s, k: float(S[s][k]) if s in S and S[s][k] != "" else np.nan  # noqa: E731
     return {"dem": dem, "lf": lf, "n30": np.array([num(r["site"], "n30_depth") for r in rows]),
-            "n20": np.array([num(r["site"], "n20_depth") for r in rows])}
+            "n20": np.array([num(r["site"], "n20_depth") for r in rows]),
+            "soft": np.array([num(r["site"], "soft_below50") for r in rows]),
+            "c3": np.array([num(r["site"], "n50c3_depth") for r in rows])}
