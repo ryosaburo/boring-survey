@@ -40,6 +40,7 @@ KX = 111.32 * math.cos(math.radians(33.6))  # km / 度（経度）
 KY = 110.95
 LAT0, LON0 = 33.6, 130.4
 EXCLUDE_FLAG_ELEV = True
+SPT_ALT = {}
 BANDS = [(0, 0.25, "0〜250 m"), (0.25, 0.5, "250〜500 m"), (0.5, 1.0, "500 m〜1 km"), (1.0, 1e9, "1 km より遠い")]
 SPLITS = {"spatial": {"reps": 5, "n_fold": 5}, "spatial_point": {"reps": 5, "n_fold": 5},
           "random": {"reps": 5, "n_fold": 5}, "ward": {"reps": 1, "n_fold": 7}, "holdout": {"reps": 1, "n_fold": 1}}
@@ -66,14 +67,18 @@ def test_mode():
     return os.environ.get("BS_TEST") == "1"
 
 
-def load(part=None):
-    """part="dev"（既定）: テスト用の地点を除く。part="all": dev と test の両方（テストを回すときだけ）。
+def load(part=None, target="n50"):
+    """target="n50"（既定、sites.csv の n50_depth_m）か、spt_depths.csv の別の定義（"n50c3" など）。
+    part="dev"（既定）: テスト用の地点を除く。part="all": dev と test の両方（テストを回すときだけ）。
     既定は BS_TEST=1 なら all、それ以外は dev。E00〜E10 の結果は、テスト用の地点を分ける前（全地点）の値である。"""
     from shapely.geometry import Point
     part = part or ("all" if test_mode() else "dev")
     rows = [r for r in csv.DictReader((D / "sites.csv").open(encoding="utf-8")) if r["use"] == "1"]
     if EXCLUDE_FLAG_ELEV:
         rows = [r for r in rows if r["flag_elev"] != "1"]
+    global SPT_ALT
+    if target != "n50":
+        SPT_ALT = {x["site"]: x for x in csv.DictReader((D / "spt_depths.csv").open(encoding="utf-8"))}
     H = holdout_part()
     missing = [r["site"] for r in rows if r["site"] not in H]
     assert not missing, f"holdout_sites.csv に無い地点がある（{len(missing)} 件、例 {missing[:3]}）"
@@ -87,6 +92,11 @@ def load(part=None):
         r["y"] = (float(r["lat"]) - LAT0) * KY
         r["z"] = float(r["n50_depth_m"])
         r["reached"] = r["n50_reached"] == "1"
+        if target != "n50":
+            # 別の定義の支持層の深さ（experiments/features/spt_depths.py の列）。届かなければ下限として一番深い試験の深度
+            v = SPT_ALT[r["site"]]
+            r["reached"] = v[target + "_depth"] != ""
+            r["z"] = float(v[target + "_depth"]) if r["reached"] else max(float(v["max_spt_m"] or 0), float(r["n50_depth_m"]))
         r["in_city"] = r.get("in_city", "1") == "1"
         pt = Point(float(r["lon"]), float(r["lat"]))
         r["ward"] = next((i for i, (_, g) in enumerate(W) if g.contains(pt)), -1)

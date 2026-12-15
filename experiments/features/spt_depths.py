@@ -7,6 +7,8 @@
   n<T>_depth   N 値が T 以上になった最初の試験の開始深度（m）。届かなければ空
   max_spt_m    一番深い試験の深度（m）
   soft_below50 N 値 50 以上が初めて出たあと、それより深い試験で N 値 30 未満が出たら 1（支持層の下に柔らかい層）
+  n50c3_depth  N 値 50 以上で、その下 3 m 以内（深さ d < t ≤ d + 3）の試験もすべて N 値 50 以上である最初の試験の深度（m）。
+               下 3 m 以内に試験が無い（孔がそこで終わる）ときも数える。無ければ空（E14 の別の定義。薄い硬い層を支持層と数えない）
 N 値の定義は scripts/build_dataset.py と同じ（KuniJiban は合計打撃回数、福岡市は読み取った N 値）。
 この表の値は「近くの学習の地点」の特徴にだけ使い、答え合わせの地点自身の値は使わない（gbm.py の pool の規則）。
 """
@@ -24,6 +26,7 @@ def row(site, spt):
     out = {"site": site, "max_spt_m": s[-1][0] if s else ""}
     for t in TH:
         out[f"n{t}_depth"] = next((d for d, n in s if n >= t), "")
+    out["n50c3_depth"] = next((d for d, n in s if n >= 50 and all(n2 >= 50 for d2, n2 in s if d < d2 <= d + 3)), "")
     d50 = out["n50_depth"]
     out["soft_below50"] = int(d50 != "" and any(d > d50 and n < 30 for d, n in s)) if s else ""
     return out
