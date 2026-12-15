@@ -14,7 +14,8 @@ run:
   avg2   (1)(2) の平均（広い範囲の取得を待たずに回せる）
   avg3d  (1)(2)(4) の平均、avg4  (1)(2)(3)(4) の平均。(4) は支持層の下に柔らかい層がある孔を学習から外したもの（E24/drop と同じ）。
          (4) は posthoc.py で E24/drop を合わせると下がったのを見てから足した（2026-12-15 10:05）
-  avg2_xp  avg2 を、地点と同じ工事の産総研の孔を除いた特徴で（E32 の確かめ）
+  avg2_xp・avg3_xp  avg2・avg3 を、地点と同じ工事の産総研の孔を除いた特徴で（E32 の確かめ）。広い範囲の地点は、どの工事も dev の
+           地点と別で学習にしか入らないので、wide の特徴は除かない表を gsj_features_r20_xp_wide.csv・gsj_features_r20_hdep_xp_wide.csv の名前で写して使う
 使い方: uv run python experiments/E30_avg_variants/run.py [--only avg3,avg2]
 """
 import sys
@@ -73,7 +74,7 @@ def load_extra_wide_nowide(paths, rows):
 
 RUNS = {"avg3": lambda: go("avg3", True), "avg2": lambda: go("avg2", False),
         "avg3d": lambda: go("avg3d", False, True), "avg4": lambda: go("avg4", True, True),
-        "avg2_xp": lambda: go("avg2_xp", False, False, True)}
+        "avg2_xp": lambda: go("avg2_xp", False, False, True), "avg3_xp": lambda: go("avg3_xp", True, False, True)}
 
 if __name__ == "__main__":
     main(RUNS)
