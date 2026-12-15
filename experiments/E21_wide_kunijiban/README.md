@@ -12,7 +12,7 @@
 | wide_a | 624 | 371 | 105 | 266 | 26.6 km |
 | wide_b | 1900 | 1294 | 249 | 1,042（テスト用の地点と同じ工事の 3 地点を除いた） | 30.0 km |
 
-（数は sites_wide_summary_a.json・_b.json と results/wide_*/run.json。取得は 2026-12-15 11:00 に止めた。続きは download_kunijiban_wide.py をもう一度回すと、取れていない地点から取る）
+（数は sites_wide_summary_a.json・_b.json と results/wide_*/run.json。XML は 7,834 地点すべて取り終えた。学習の表にしたのは wide_b の 1,900 地点まで。残りは build_wide.py を回すと表になる）
 
 ## 結果（dev、lib/compare.py → results/compare_spatial.json・compare_ward.json）
 
