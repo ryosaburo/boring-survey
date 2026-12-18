@@ -16,6 +16,14 @@
   soft     近い地点の「支持層のすぐ下に N 値 30 未満の層がある」（spt_depths.csv の soft_below50）の、一番近いもの・5 地点の平均・
            16 地点の距離の逆数の重み付き平均（E12 で、この地点の誤差が大きかったため）
   c3       近い地点の「N 値 50 以上が下 3 m も続く最初の深さ」（n50c3_depth）の、一番近いもの・5 地点の平均・16 地点の重み付き平均
+  fill     近い地点の「孔口標高 − 今の 5 m 標高」（盛土・切土の目安）の、一番近いもの・5 地点の平均・16 地点の重み付き平均、
+           近い 5 地点の調査の年の平均（E39）
+  trend    近い 8 地点の深さに、距離の逆数で重み付けした平面（深さ = a + b·東西 + c·南北）を当てはめ、自分の地点に延ばした値と
+           傾きの大きさ。支持層の標高（5 m 標高 − 深さ）でも同じに当てはめ、自分の 5 m 標高から引いた深さ（E39。近い地点の
+           平均の外に出られるように）
+  ext      近い 5 地点の深さの最大・最小、近い 16 地点の深さの最大と 75% 点、16 地点のうち 30 m より深い割合（E39）
+  n50f     近い地点の「N 値 50 に初めて達した深さ」（n50）の一番近いもの・5 地点の平均と、5 地点の (今の目的の値 − n50) の平均
+           （固い層と軟らかい層が重なる所の目安。E39）
 届かなかった地点の行（E18、cens_rows）:
   None     使わない（gbm.py と同じ）
   "lb"     学習の組の届かなかった地点を、目的の値 = 下限（掘った深さ）として学習の行に足す
@@ -28,6 +36,7 @@
   grid     "base"（gbm.py の 12 通り）/ "wide"（学習率・葉の最小の数・列の割合も探す）
   bag      乱数を変えた木の数（推定は平均）。1 なら gbm.py と同じ
 """
+import math
 import os
 import warnings
 from collections import defaultdict
@@ -74,6 +83,18 @@ class Feats:
             self.names += ["c3_1", "c3_mean5", "c3_idw16"]
         if "rot" in self.groups:
             self.names += [f"rot{a}" for a in ROT]
+        if "fill" in self.groups:
+            self.names += ["fill_1", "fill_mean5", "fill_idw16", "year_mean5"]
+        if "trend" in self.groups:
+            self.names += ["trend_z", "trend_slope", "trend_elev_z"]
+        if "ext" in self.groups:
+            self.names += ["z_max5", "z_min5", "z_max16", "z_q75_16", "frac30_16"]
+        if "n50f" in self.groups:
+            self.names += ["n50f_1", "n50f_mean5", "gap_mean5"]
+        if "prof" in self.groups:
+            self.names += [f"prof5_{n}" for n in PROF]
+        if "profn" in self.groups:
+            self.names += [f"prof1_{n}" for n in PROF]
         self.names += list(extra_names)
 
     def build(self, pool, target, same_out, cens=None):
@@ -126,8 +147,56 @@ class Feats:
         if "rot" in self.groups:
             # 座標を回した軸（木は x・y に平行にしか分けられないので、斜めの境目を学びやすくする。E25）
             f += [(xy[target, 0] * np.cos(np.radians(a)) + xy[target, 1] * np.sin(np.radians(a)))[:, None] for a in ROT]
+        if "fill" in self.groups:
+            fl = self.aux["fill"][pk]
+            ww = np.where(np.isnan(fl), 0, w)
+            yr = self.aux["year"][pk[:, :K]]
+            with np.errstate(all="ignore"):
+                f += [fl[:, :1], np.nanmean(fl[:, :K], 1, keepdims=True), (np.nansum(ww * np.nan_to_num(fl), 1) / np.where(ww.sum(1) > 0, ww.sum(1), np.nan))[:, None],
+                      np.nanmean(yr, 1, keepdims=True)]
+        if "trend" in self.groups:
+            dem = self.aux["dem"]
+            f += [trend(xy[target], xy[pk[:, :8]], zk[:, :8], w[:, :8], dem[target], dem[pk[:, :8]])]
+        if "ext" in self.groups:
+            f += [zk[:, :K].max(1, keepdims=True), zk[:, :K].min(1, keepdims=True), zk.max(1, keepdims=True),
+                  np.quantile(zk, 0.75, axis=1)[:, None], (zk > 30).mean(1, keepdims=True)]
+        if "n50f" in self.groups:
+            n1 = self.aux["n50"][pk]
+            with np.errstate(all="ignore"):
+                f += [n1[:, :1], np.nanmean(n1[:, :K], 1, keepdims=True), np.nanmean(zk[:, :K] - n1[:, :K], 1, keepdims=True)]
+        if "prof" in self.groups:
+            pr_ = self.aux["prof"][pk[:, :K]]  # (行, 5 孔, 列)
+            ww = np.where(np.isnan(pr_), 0, w[:, :K, None])
+            with np.errstate(all="ignore"):
+                f += [np.nansum(ww * np.nan_to_num(pr_), 1) / np.where(ww.sum(1) > 0, ww.sum(1), np.nan)]
+        if "profn" in self.groups:
+            f += [self.aux["prof"][pk[:, 0]]]
         X = np.hstack([np.asarray(a, float) for a in f])
         return np.hstack([X, self.extra[target]]) if self.extra is not None else X
+
+
+def trend(xt, xn, zn, w, dem_t, dem_n, lam=0.05):
+    """近い地点の深さと支持層の標高に、重み付きの平面を当てはめて自分の地点に延ばす（E39）。
+    平面の傾きには小さいリッジ（lam、km あたり m の係数に）をかけ、近い地点が一直線に並ぶときに暴れないようにする。
+    返り値の列: 深さの平面の値（0〜80 m に切る）、傾きの大きさ（m/km）、標高の平面から出した深さ（0〜80 m に切る）。"""
+    n = len(xt)
+    out = np.full((n, 3), np.nan)
+    for i in range(n):
+        dx = xn[i] - xt[i]
+        A = np.column_stack([np.ones(len(dx)), dx])
+        W = w[i] / w[i].sum()
+        R = np.diag([0, lam, lam])
+        M = A.T @ (A * W[:, None]) + R
+        for j, y in enumerate((zn[i], dem_n[i] - zn[i])):
+            if np.isnan(y).any():
+                continue
+            c = np.linalg.solve(M, A.T @ (W * y))
+            if j == 0:
+                out[i, 0] = np.clip(c[0], 0, 80)
+                out[i, 1] = math.hypot(c[1], c[2])
+            elif not np.isnan(dem_t[i]):
+                out[i, 2] = np.clip(dem_t[i] - c[0], 0, 80)
+    return out
 
 
 def inner_groups(xy, proj, tr_idx, other_idx=()):
@@ -147,11 +216,13 @@ def inner_groups(xy, proj, tr_idx, other_idx=()):
     return g, go
 
 
-def fit_predict(params, Xtr, ytr, Xte, bag, w=None):
+def fit_predict(params, Xtr, ytr, Xte, bag, w=None, mc=None):
     nl, ne, obj, lr, mcs, cs = params
     out = np.zeros(len(Xte))
     for b in range(bag):
         kw = dict(BASE, random_state=b)
+        if mc is not None:
+            kw["monotone_constraints"] = mc
         m = lgb.LGBMRegressor(num_leaves=nl, n_estimators=ne, objective=obj, learning_rate=lr, min_child_samples=mcs, colsample_bytree=cs, **kw).fit(Xtr, ytr, sample_weight=w)
         out += m.predict(Xte) / bag
     return out, m
@@ -164,6 +235,7 @@ def simplex(n, step=0.1):
     return [tuple(x / m for x in t) for t in itertools.product(range(m + 1), repeat=n) if sum(t) == m]
 
 
+PROF = ("p2", "p4", "p6", "p9", "p12", "p15", "p20", "p25", "p30", "p40", "soft10", "meanN10")
 ROT = (15, 30, 45, 60, 75, 105, 120, 135, 150, 165)
 
 
@@ -178,9 +250,18 @@ def proj_weight(proj, idx, kind):
 
 
 def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", grid="base", bag=1, cens_rows=None, ens=(), pw=None,
-               k_neigh=K, offset=None, pbag=0, pfrac=0.8):
+               k_neigh=K, offset=None, pbag=0, pfrac=0.8, post=None, mono=False, wdeep=0.0):
+    """E40 の追加:
+      post   内側の交差検証の推定（外した組）で、最後の推定を直す。"lin": 本当 ≒ a + b·推定 を絶対誤差が最小になるように
+             （b は 0.8〜1.6 を 0.05 刻み、a はそのときの残差の中央値）。"iso": 推定 → 本当 の単調な対応（isotonic）。
+             "band": 学習の地点までの距離の帯（250 m まで・1 km まで・それより遠い）ごとに、推定と近い 16 孔の重み付き平均（idw16）を
+             合わせる重み（0.1 刻み）を選ぶ。
+      mono   近い孔の深さの列（z_mean5・idw16）に対して推定が増える向きの単調制約（l1 では使えないので l2 の 6 通りから選ぶ）
+      wdeep  本当の深さが 25 m より深い学習の行の重みを 1 + wdeep にする"""
     """runner.run に渡す推定。区間は gbm.py の conformal_log と同じ（内側の残差を log(1 + 深さ) で測り、距離の帯ごとの 10%・90% 点）。"""
     G = GRID_BASE if grid == "base" else GRID_WIDE
+    if mono:  # LightGBM の l1 は単調制約を使えないので、l2 の候補だけで選ぶ（E40）
+        G = [p for p in G if p[2] != "l1"]
 
     def model(c, tr, te):
         F = Feats(c, extra, extra_names, groups, aux or {}, k_neigh)
@@ -190,6 +271,10 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
         need_cens = "cens" in F.groups or cens_rows is not None
         cens_all = np.array([i for i in getattr(c, "train_all", []) if not c.reached[i]], dtype=int) if need_cens else np.array([], int)
         yt = fwd(c.z, target)
+        mc = [1 if n in ("z_mean5", "idw16") else 0 for n in F.names] if mono else None
+        ji = F.names.index("idw16")
+        iw = []
+        dw = (lambda idx: 1 + wdeep * (c.z[idx] > 25)) if wdeep else None
         # 内側の交差検証でパラメータを選び、選んだパラメータの内側の残差（log）を集める
         g, gc = inner_groups(c.xy, c.proj, tr, cens_all)
         err, res, oof = defaultdict(list), defaultdict(list), defaultdict(list)
@@ -204,13 +289,15 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
             Xte = F.build(itr, ite, False, ic)
             rd += list(cdist(c.xy[ite], c.xy[itr]).min(1))
             wi = proj_weight(c.proj, itr, pw)
+            if dw is not None:
+                wi = dw(itr)
+            iw += list(Xte[:, ji])
             otr, ote = (Xtr[:, jo], Xte[:, jo]) if offset else (0, 0)
             for p in G:
-                pr = inv(fit_predict(p, Xtr, yt[itr] - otr, Xte, 1, wi)[0] + ote, target)
+                pr = inv(fit_predict(p, Xtr, yt[itr] - otr, Xte, 1, wi, mc)[0] + ote, target)
                 err[p] += list(np.abs(pr - c.z[ite]))
                 res[p] += list(np.log1p(np.maximum(c.z[ite], 0)) - np.log1p(np.maximum(pr, 0)))
-                if ens:
-                    oof[p] += list(pr)
+                oof[p] += list(pr)
             for e in ens:
                 oof_o[e] += list(other_predict(e, c, itr, ite, Xtr, Xte, yt, target))
             zs += list(c.z[ite])
@@ -236,6 +323,8 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
         else:
             ytr_all = yt[tr]
             wtr = proj_weight(c.proj, tr, pw)
+            if dw is not None:
+                wtr = dw(tr)
         if pbag:
             # 工事を pfrac ずつ抜き出して pbag 個のモデルを学習し、推定を平均する（E31）。特徴（近くの地点の pool）は tr 全体で作ったまま
             assert not offset and cens_rows is None and wtr is None
@@ -250,11 +339,33 @@ def gbm2_model(extra=None, extra_names=(), groups=(), aux=None, target="depth", 
             praw, m = fit_predict(best, Xtr, ytr_all - Xtr[:, jo], Xte, bag, wtr)
             praw = praw + Xte[:, jo]
         else:
-            praw, m = fit_predict(best, Xtr, ytr_all, Xte, bag, wtr)
+            praw, m = fit_predict(best, Xtr, ytr_all, Xte, bag, wtr, mc)
         pm = inv(praw, target)
         if ens:
             pm = wts[0] * pm + sum(w * other_predict(e, c, tr, te, Xtr[:len(tr)], Xte, yt, target) for w, e in zip(wts[1:], ens) if w > 0)
         dte = cdist(c.xy[te], c.xy[tr]).min(1)
+        if post:
+            po, zz_, rdd, iww = np.array(oof[best]), np.array(zs), np.array(rd), np.array(iw)
+            if post == "lin":
+                cand = []
+                for b_ in np.arange(0.8, 1.6001, 0.05):
+                    a_ = np.median(zz_ - b_ * po)
+                    cand.append((np.mean(np.abs(a_ + b_ * po - zz_)), a_, b_))
+                _, a_, b_ = min(cand)
+                pm = np.maximum(a_ + b_ * pm, 0)
+            elif post == "iso":
+                from sklearn.isotonic import IsotonicRegression
+                pm = IsotonicRegression(out_of_bounds="clip").fit(po, zz_).predict(pm)
+            elif post == "band":
+                iwte = Xte[:, ji]
+                out_ = pm.copy()
+                for a_, b_ in zip([0, 0.25, 1.0], [0.25, 1.0, 1e9]):
+                    si, so = (rdd >= a_) & (rdd < b_), (dte >= a_) & (dte < b_)
+                    if si.sum() < 30:
+                        continue
+                    wb = min(np.arange(0, 1.01, 0.1), key=lambda w_: np.mean(np.abs(w_ * po[si] + (1 - w_) * iww[si] - zz_[si])))
+                    out_[so] = wb * pm[so] + (1 - wb) * iwte[so]
+                pm = out_
         pl, ph = np.empty(len(te)), np.empty(len(te))
         for a_, b_ in zip([0, 0.25, 1.0], [0.25, 1.0, 1e9]):
             r = res[(rd >= a_) & (rd < b_)]
