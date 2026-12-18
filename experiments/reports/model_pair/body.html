@@ -1,9 +1,10 @@
 <section class="hero">
   <div class="l">
     <h1>近くの孔の深さに、地形と地層の違いから求めた「差」を足して推定する</h1>
+    <p class="lead"><b>テストの結果（2026-12-18）：</b>取り分けた 138 地点では、このモデルの平均の誤差 4.08 m が前のモデルの 3.94 m を上回った（差の 95% 区間 −0.36〜+0.07 m）。80% 区間に入った割合も 66.7% であった。交差検証で出た差はテストでは確かめられなかったので、共有に使う値は前のモデルのままとする。</p>
     <p class="lead">推定する地点のまわりの 5 孔それぞれについて、「この孔と比べて何 m 深いか」を学習済みのモデルで求め、孔の深さに足す。5 つの推定を距離で重み付けして平均する。前のモデルは地点の深さを直接推定していた。</p>
     <div class="kpis">
-      <div class="kpi"><b>3.84 m</b><span>平均の誤差（福岡市内 564 地点の交差検証。前のモデル 4.25 m）</span></div>
+      <div class="kpi"><b>3.84 m</b><span>平均の誤差（交差検証、福岡市内 564 地点。前のモデル 4.25 m）。テストでは 4.08 m（前 3.94 m）</span></div>
       <div class="kpi"><b>5.31 m</b><span>区をまるごと伏せたときの平均の誤差（前 5.86 m）</span></div>
       <div class="kpi"><b>1,792 孔</b><span>学習にも推定の出発点にも使う孔（支持層に届いた孔）</span></div>
       <div class="kpi"><b>79%</b><span>本当の深さが 80% 区間に入った割合（幅の中央値 11.7 m）</span></div>
@@ -134,7 +135,15 @@
           <tr><td>80% 区間の幅の中央値</td><td class="n">15.7 m</td><td class="n">11.7 m</td></tr>
         </tbody>
       </table>
-      <p class="note">設定は交差検証の結果を見ながら選んだので、この差には選んだ分の有利が入っている。取り分けた 138 地点での確かめは、まだ行っていない。</p>
+      <p class="note">設定は交差検証の結果を見ながら選んだので、この差には選んだ分の有利が入っている。</p>
+      <h3>テスト用の 138 地点（55 工事、1 回だけ）</h3>
+      <table class="stack"><thead><tr><th></th><th class="n">前のモデル</th><th class="n">今のモデル</th></tr></thead><tbody>
+        <tr><td>平均の誤差</td><td class="n red">3.94 m</td><td class="n">4.08 m</td></tr>
+        <tr><td>80% 区間に入った割合</td><td class="n red">79.7%</td><td class="n">66.7%</td></tr>
+        <tr><td>80% 区間の幅の中央値</td><td class="n">11.7 m</td><td class="n">8.6 m</td></tr>
+        <tr><td>15〜30 m の 41 地点の偏り（推定 − 本当）</td><td class="n">−6.34 m</td><td class="n">−6.71 m</td></tr>
+      </tbody></table>
+      <p class="note">差（前 − 今）の平均は −0.14 m で、工事を単位に復元抽出した 95% 区間は −0.36〜+0.07 m（0 を含む）。数は <code>experiments/reports/test_check/analyze.py</code>（出力 summary.json）。</p>
     </div>
   </div>
 </div></section>
