@@ -1,0 +1,52 @@
+.landing {
+  min-height: 100vh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 32px 20px;
+  color: #293b31;
+  background:
+    radial-gradient(ellipse at 50% 46%, #edf1e9 0, #f7f7f3 60%);
+  text-align: center;
+}
+
+.landing-mark {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #365b4a;
+  border-radius: 15px;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.landing-kicker {
+  margin: 24px 0 8px;
+  color: #78877b;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .16em;
+}
+
+.landing h1 {
+  margin: 0;
+  font-size: clamp(32px, 6vw, 48px);
+  letter-spacing: -.08em;
+}
+
+.landing-description {
+  margin: 13px 0 0;
+  color: #748077;
+  font-size: 13px;
+}
+
+.landing-status {
+  margin-top: 30px;
+  padding: 7px 12px;
+  color: #627568;
+  background: #e9eee7;
+  border-radius: 20px;
+  font-size: 10px;
+}
