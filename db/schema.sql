@@ -15,7 +15,7 @@ CREATE TABLE boreholes (
   project_key      TEXT NOT NULL,        -- 同じ工事の孔をまとめる鍵
   lat              REAL,
   lon              REAL,
-  pos_quality      TEXT,                 -- written / written_tokyo_converted / address
+  pos_quality      TEXT,                 -- written / written_tokyo_converted / address / manual
   coord_dms_ok     INTEGER CHECK (coord_dms_ok IN (0,1)),     -- 元の資料の分・秒が 60 未満か（度分秒の記載が無ければ NULL）
   in_fukuoka_city  INTEGER CHECK (in_fukuoka_city IN (0,1)),  -- lat, lon が 7 区の境界の内側か（位置が無ければ NULL）
   in_city          INTEGER NOT NULL CHECK (in_city IN (0,1)),  -- 学習での区分（境界の判定は in_fukuoka_city）

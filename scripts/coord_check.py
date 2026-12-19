@@ -1,7 +1,8 @@
-"""座標の妥当性チェック（分・秒が 60 未満か、福岡市内か）。classify.py・export_release.py・build_db.py が使う。
+"""座標の妥当性チェック（分・秒が 60 未満か、福岡市内か）と、手入力の座標の読み込み。classify.py・export_release.py・build_db.py が使う。
 
 福岡市の範囲は data/derived/base_fukuoka.geojson の properties.city が true の区（7 区）。
 """
+import csv
 import json
 import re
 
@@ -55,3 +56,24 @@ def in_city(lat, lon, polys):
     if lat is None or lon is None:
         return None
     return any(sum(_in_ring(lon, lat, ring) for ring in poly) % 2 == 1 for poly in polys)
+
+
+def load_manual(path):
+    """db/coords_manual.csv → {PDF の ID（city_ なし）: (lat, lon)}。おかしい行があれば止める。"""
+    out = {}
+    with path.open(encoding="utf-8-sig", newline="") as fh:
+        for n, r in enumerate(csv.DictReader(fh), 2):
+            where = f"{path.name} の {n} 行目"
+            bid = r["borehole_id"].strip().removeprefix("city_")
+            try:
+                lat, lon = float(r["lat"]), float(r["lon"])
+            except (TypeError, ValueError):
+                raise ValueError(f"{where}: 緯度経度は 10 進の度で書く") from None
+            if not (33.3 < lat < 34.0 and 130.0 < lon < 130.7):
+                raise ValueError(f"{where}: 福岡市の周りの範囲の外（緯度と経度の取り違えなど） {lat}, {lon}")
+            if not (r["reason"] or "").strip():
+                raise ValueError(f"{where}: reason（どう調べたか）が空")
+            if bid in out:
+                raise ValueError(f"{where}: 同じ孔が 2 行ある {bid}")
+            out[bid] = (lat, lon)
+    return out
