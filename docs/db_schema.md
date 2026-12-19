@@ -1,5 +1,9 @@
 # データの形（SQLite の表と、配る JSON）— 案
 
+**SQLite の表の定義は `db/schema.sql` が正**（2026-12-19、全部の孔を入れる形にした）。下の「SQLite の表」は前の案。
+作り方: `uv run python scripts/build_db.py` → `data/derived/boring.db`。手での修正は `db/corrections.csv` に足す
+（列: borehole_id, table_name, kind, seq, column_name, new_value, reason, corrected_by, corrected_at）。
+
 README の構成（PDF → Python のバッチ → SQLite → JSON/GeoJSON → Cloudflare Workers の静的な配信）に合わせた、表と書き出すファイルの案。
 議論のたたき台で、決まったものではない。
 
