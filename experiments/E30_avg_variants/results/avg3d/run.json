@@ -1,0 +1,39 @@
+{
+ "実験": "E30",
+ "run": "avg3d",
+ "コマンド": "experiments/E30_avg_variants/run.py --only avg3d",
+ "始め": "2026-12-15T10:04:47",
+ "コミット": "eae5c7d",
+ "未コミットの変更": true,
+ "設定": {
+  "特徴": "base + terrain + gsj20 + gsj20_hdep",
+  "モデル": "gbm2 の平均（学習の地点の集め方 3 通り）",
+  "柔らかい層の孔を外したモデルも": true,
+  "外した地点（学習だけ）": 203,
+  "広い範囲の地点（学習だけ）": 0,
+  "地点": "dev",
+  "分け方": [
+   "spatial",
+   "ward"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "4528286eadc7",
+  "data/derived/terrain_features.csv": "6528f218dfdb",
+  "data/derived/gsj_features_r20.csv": "07cc0552534d",
+  "data/derived/gsj_features_r20_hdep.csv": "77a703a270eb",
+  "data/derived/gsj_features_r20_dem.csv": "7a81f52a3195"
+ },
+ "終わり": "2026-12-15T10:13:57",
+ "かかった秒": 549.9,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>推定に入れたデータ</title>
+<meta name="claude:search" content="福岡市の支持層の深さの推定に入れたデータを、地図と実物の例で見るページ。ボーリングの地点を押すと、層と N 値の柱状図、地形、産総研の層の深さが出る。地形の分類・標高・沖積層の底の深さを地図に切り替えて描ける。">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161c);--ink:light-dark(#1b232b,#e6ebef);--sub:light-dark(#55606b,#9aa7b2);--line:light-dark(#d5dbe0,#2c3843);--zone:light-dark(#f2f4f1,#18212a);--hero:#13202b;--acc:#ff5c5c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+.scroll{overflow-x:auto}
+.w{max-width:1240px;margin:0 auto;padding:0 18px}
+header{background:var(--hero);color:#eef3f6;padding:28px 0 22px}
+h1{font-size:clamp(26px,3.8vw,42px);line-height:1.2;margin:0 0 10px;font-weight:900}
+header p{color:#c4d0d9;margin:0;max-width:75ch}
+.kpi{display:flex;flex-wrap:wrap;gap:12px 30px;margin-top:16px}
+.kpi div b{display:block;font-size:28px;line-height:1.2}.kpi div span{font-size:13px;color:#a9b7c2}
+.app{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0;border-bottom:1px solid var(--line)}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
+#map{height:min(78vh,760px);min-height:440px;background:#dfe5ea}
+.side{padding:16px 18px;max-height:min(78vh,760px);overflow-y:auto;border-left:1px solid var(--line)}
+@media(max-width:900px){.side{max-height:none;border-left:0}}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.btns button{font:inherit;font-size:14px;min-height:40px;padding:4px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:20px;cursor:pointer}
+.btns button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin:6px 0 10px}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.ramp{height:10px;border-radius:3px;margin:4px 0 2px}
+.rl{display:flex;justify-content:space-between;font-size:12px;color:var(--sub)}
+h2{font-size:clamp(21px,2.6vw,28px);line-height:1.3;margin:0 0 12px}
+h3{font-size:17px;margin:18px 0 6px}
+section{padding:40px 0;border-bottom:1px solid var(--line)}
+section:nth-of-type(even){background:var(--zone)}
+p{max-width:72ch}
+.note{font-size:13.5px;color:var(--sub)}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{font-weight:700;color:var(--sub)}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.pdf{max-height:900px;overflow:auto;border:1px solid var(--line)}
+.pdf img{display:block;width:100%}
+.rows{display:grid;gap:6px;max-width:720px}
+.r{display:grid;grid-template-columns:12em minmax(0,1fr) 3.5em;gap:8px;align-items:center;font-size:14px}
+.r i{display:block;height:16px;border-radius:2px}
+.r em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:2px 10px;font-size:14px;margin:6px 0}
+.kv dt{color:var(--sub)}.kv dd{margin:0}
+svg{display:block;width:100%;height:auto}
+.c{fill:currentColor}.s{stroke:currentColor}
+.hint{color:var(--sub);font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="w">
+<h1>推定に入れたのは、ボーリング 1,289 本・地形・産総研の層の表の 3 種類</h1>
+<p>地図の点やマスを押すと、そのデータの中身が右に出る。ボーリングを押すと、その孔の層と N 値（柱状図）と、その地点で作った地形と地層の特徴を見られる。</p>
+<div class="kpi" id="kpi"></div>
+</div></header>
+
+<div class="app">
+<div id="map" aria-label="福岡市のデータの地図"></div>
+<div class="side">
+<div class="btns" id="btns"></div>
+<div id="legend"></div>
+<div id="info"><p class="hint">地図の点やマスを押すと、ここに中身が出る。</p></div>
+</div>
+</div>
+
+<section id="boring"><div class="w">
+<h2>① ボーリング：福岡市の柱状図 PDF と国の地盤情報の XML から、層と N 値を読み取った</h2>
+<p>福岡市は調査の報告の柱状図を PDF で公開している（CC BY）。PDF は様式も手書きかどうかもまちまちなので、1 枚ずつ AI に読ませて、位置・標高・層・N 値を表にした。国土地盤情報検索サイトのボーリングは XML なので、そのまま表にした。</p>
+<h3>どの地点を学習に使ったか</h3>
+<div class="rows" id="cnt"></div>
+<p class="note">標高のずれ＝柱状図に書かれた孔口標高と国土地理院の 5 m 標高の差が 5 m 以上。位置か標高の書き誤りの見込みがあり、学習から除いた。そのほかの理由は、N 値の試験が無い・同じ調査の重なりなど。</p>
+<h3>実物の例：福岡市の柱状図 1 枚と、そこから読み取った値</h3>
+<div class="two">
+<div><div class="pdf"><img src="pdf.webp" alt="福岡市が公開している柱状図の PDF の 1 ページ目" loading="lazy"></div>
+<p class="note" id="exsrc"></p></div>
+<div id="ex"></div>
+</div>
+</div></section>
+
+<section id="terrain"><div class="w">
+<h2>② 地形：国土地理院の 5 m 標高と地形の分類を、地点ごとの数に直した</h2>
+<p>国土地理院の地図のタイルから、各地点の標高、周り 100 m・500 m・1 km の平均との差、斜面の傾き、地形の分類（台地・旧河道・埋立地など）を取った。地図の「地形の分類」「標高」で、250 m 格子の点ごとの値を描ける。</p>
+<h3>格子の点の地形の分類（福岡市内 5,340 点）</h3>
+<div class="rows" id="lfc"></div>
+<p class="note">分類なし＝国土地理院の地形分類のデータが無い所。</p>
+</div></section>
+
+<section id="gsj"><div class="w">
+<h2>③ 産総研の層の表：孔ごとに「この層の底は標高何 m」が並ぶ</h2>
+<p>産業技術総合研究所が福岡の地下の地質をまとめたときに使ったボーリングの表である。1 行が 1 孔で、沖積層・阿蘇 4 火砕流・須崎層・基盤岩などの層ごとに、その層の底の標高が入っている。私たちは、推定したい地点の近くの孔からこの値を距離で重み付けして平均し、「沖積層の底は地面から何 m 下にありそうか」などの特徴にした。答え合わせの地点の孔そのものが表に入っていることがあるため、その地点から 20 m 以内の孔は使わない。</p>
+<h3>表の 1 行の例</h3>
+<div class="scroll" id="gsjex"></div>
+<p class="note">_code の列：0＝その標高に層の底がある、−1＝孔の底より深い（その標高より下にある）。層が無い孔では、下の層と同じ値が入る。</p>
+</div></section>
+
+<section id="feat"><div class="w">
+<h2>3 種類のデータを、1 地点 1 行の特徴の表にして AI に入れる</h2>
+<p>地図でボーリングを押すと、右に「地形」「産総研の層」の特徴の値が出る。これに、その回の学習に使う地点から作る「近い 5 地点の支持層の深さと距離」などを足した 1 行が、AI に入る 1 地点ぶんの入力になる。</p>
+<p class="note" id="foot"></p>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=(x,u='')=>x==null?'—':`${x}${u}`;
+let D,P=null;
+const LF={'旧水部':'#1f5fbf','水部':'#5aa0e6','砂州・砂丘':'#e8c547','旧河道':'#6a3fb5','自然堤防':'#b48be0','後背低地・湿地':'#2fa58a','凹地・浅い谷':'#8fd1bd','氾濫平野・海岸平野':'#9ec9e8','扇状地':'#e39b4f','河川敷・浜':'#f2d98a','台地・段丘':'#c4733b','山麓堆積地形':'#a8916f','山地斜面等':'#6e7f5a','崖･段丘崖':'#7a5b46','地すべり地形':'#b0413e','none':'#b9bfc5'};
+const LFN=k=>k==='none'||!k?'分類なし':k;
+const SRC={use_city:['#e4572e','福岡市の柱状図（学習に使った）'],use_kuni:['#2f7de1','国の地盤情報・市内（学習に使った）'],use_out:['#1c3f7a','国の地盤情報・周りの市町（学習だけに使った）'],flag:['#f2b134','標高のずれで除いた'],out:['#9aa3ab','そのほかの理由で除いた']};
+const cat=s=>s.st==='use'?(s.src==='city'?'use_city':(s.city?'use_kuni':'use_out')):s.st;
+const ramp=(t,stops)=>{t=Math.max(0,Math.min(1,t));const i=Math.min(stops.length-2,Math.floor(t*(stops.length-1))),f=t*(stops.length-1)-i;const a=stops[i],b=stops[i+1];const h=x=>parseInt(x,16);const m=(k)=>Math.round(h(a.substr(k,2))*(1-f)+h(b.substr(k,2))*f).toString(16).padStart(2,'0');return '#'+m(1)+m(3)+m(5)};
+const ELEV=['#1f5f8b','#4aa3a2','#a9d08e','#e7d27c','#c98b4a','#8a5a3b'];
+const DEP=['#fde68a','#f59e0b','#d9480f','#8f1d3a','#3b0a45'];
+const SOIL=s=>/埋|盛/.test(s)?'#b8a58a':/岩|頁|花崗|砂岩|泥岩|風化/.test(s)?'#5b6670':/礫/.test(s)?'#a59b8b':/粘|シルト|ローム|腐植|有機/.test(s)?'#8c7158':/砂/.test(s)?'#d9bb74':'#c7c7c7';
+
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;start()}).catch(e=>{$('info').textContent='データを読み込めなかった：'+e.message});
+fetch('prof.json').then(r=>r.json()).then(p=>{P=p}).catch(()=>{});
+
+function start(){
+ const n=D.n;
+ $('kpi').innerHTML=[[n['学習に使った地点'].toLocaleString(),'学習に使ったボーリング'],[n['うち福岡市内'],'うち福岡市内'],[n['地形の格子の点'].toLocaleString(),'地形を描いた 250 m 格子の点'],[n['産総研の孔'].toLocaleString(),'産総研の表の孔']].map(([v,t])=>`<div><b>${v}</b><span>${t}</span></div>`).join('');
+ const map=L.map('map',{preferCanvas:true,zoomSnap:.5});
+ L.imageOverlay('shade.webp',D.bounds).addTo(map);
+ L.geoJSON(D.base,{style:{color:'#33414d',weight:1.2,fill:false},interactive:false}).addTo(map);
+ const lat=D.grid.map(g=>g[0]),lon=D.grid.map(g=>g[1]);
+ map.fitBounds([[Math.min(...lat),Math.min(...lon)],[Math.max(...lat),Math.max(...lon)]]);
+ const R=new L.Canvas({padding:.3});
+ const dy=.001125,dx=.00134;
+ const mk={};
+ mk.boring=L.layerGroup(['out','flag','use_out','use_kuni','use_city'].flatMap(c=>D.sites.filter(s=>cat(s)===c).map(s=>L.circleMarker([s.lat,s.lon],{renderer:R,radius:c==='use_city'?5:4,weight:.6,color:'#fff',fillColor:SRC[c][0],fillOpacity:.95}).on('click',()=>showSite(s)))));
+ const cell=(g,col)=>L.rectangle([[g[0]-dy,g[1]-dx],[g[0]+dy,g[1]+dx]],{renderer:R,weight:0,fillColor:col,fillOpacity:.75}).on('click',()=>showCell(g));
+ mk.lf=L.layerGroup(D.grid.map(g=>cell(g,LF[g[3]]||'#ccc')));
+ const emax=300;
+ mk.elev=L.layerGroup(D.grid.map(g=>cell(g,ramp(Math.sqrt(Math.max(g[2],0)/emax),ELEV))));
+ mk.gsj=L.layerGroup(D.gsj.slice().sort((a,b)=>(a[5]??-1)-(b[5]??-1)).map(g=>L.circleMarker([g[0],g[1]],{renderer:R,radius:3.5,weight:.4,color:'#fff',fillColor:g[5]==null?'#9aa3ab':ramp(g[5]/30,DEP),fillOpacity:.95}).on('click',()=>showGsj(g))));
+ const views=[['boring','ボーリング'],['lf','地形の分類'],['elev','標高'],['gsj','産総研の沖積層の底']];
+ const legend={
+  boring:()=>`<div class="leg">${Object.entries(SRC).map(([k,[c,t]])=>`<span><i style="background:${c}"></i>${t}（${D.sites.filter(s=>cat(s)===k).length}）</span>`).join('')}</div>`,
+  lf:()=>`<div class="leg">${Object.keys(LF).filter(k=>D.n['地形の分類ごとの格子の点の数'][k]).map(k=>`<span><i style="background:${LF[k]};border-radius:2px"></i>${LFN(k)}</span>`).join('')}</div>`,
+  elev:()=>`<div class="ramp" style="background:linear-gradient(90deg,${ELEV.join(',')})"></div><div class="rl"><span>0 m</span><span>19 m</span><span>75 m</span><span>169 m</span><span>300 m 以上</span></div><p class="note">5 m 標高の値。色は標高の平方根で割り当てた（低地の差を見やすくするため）。</p>`,
+  gsj:()=>`<div class="ramp" style="background:linear-gradient(90deg,${DEP.join(',')})"></div><div class="rl"><span>0 m</span><span>15 m</span><span>30 m 以上</span></div><p class="note">孔口から沖積層の底までの深さ。灰色は沖積層の値が無い孔（${D.gsj.filter(g=>g[5]==null).length} 孔）。</p>`
+ };
+ let cur;
+ const set=v=>{if(cur)map.removeLayer(mk[cur]);cur=v;mk[v].addTo(map);$('legend').innerHTML=legend[v]();document.querySelectorAll('#btns button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))};
+ $('btns').innerHTML=views.map(([v,t])=>`<button data-v="${v}" aria-pressed="false">${t}</button>`).join('');
+ $('btns').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set(b.dataset.v)});
+ set('boring');
+ const ex=D.sites.find(s=>s.id===D.ex.site);
+ if(ex){const wait=()=>P?showSite(ex):setTimeout(wait,200);wait()}
+ sections();
+}
+
+function profile(s){
+ const p=P&&P[s.id];
+ if(!p)return '<p class="hint">柱状図を読み込み中。</p>';
+ const maxd=Math.max(s.depth||0,...p.l.map(x=>x[0]||0),...p.n.map(x=>x[0]||0),1);
+ const H=Math.max(260,Math.min(620,maxd*14)),W=400,y=d=>16+d/maxd*(H-30),x0=205,xs=n=>x0+Math.min(n,60)/60*150;
+ let top=0,out=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="層と N 値の柱状図">`;
+ p.l.slice().sort((a,b)=>a[0]-b[0]).forEach(([b,soil])=>{if(b==null)return;const h=Math.max(y(b)-y(top),.5);out+=`<rect x="40" y="${y(top)}" width="70" height="${h}" fill="${SOIL(soil)}" stroke="#fff" stroke-width=".5"><title>${esc(top)}〜${esc(b)} m ${esc(soil)}</title></rect>`;if(h>13)out+=`<text x="114" y="${y(top)+h/2+4}" font-size="10.5" class="c">${esc(soil.slice(0,6))}</text>`;top=b});
+ for(let d=0;d<=maxd;d+=maxd>40?10:5)out+=`<text x="34" y="${y(d)+4}" font-size="11" text-anchor="end" class="c">${d}</text><line x1="36" x2="40" y1="${y(d)}" y2="${y(d)}" class="s"/>`;
+ out+=`<line x1="${xs(50)}" x2="${xs(50)}" y1="12" y2="${H-12}" stroke="#ff5c5c" stroke-dasharray="3 3"/><text x="${xs(50)}" y="11" font-size="11" text-anchor="middle" fill="#ff5c5c">N 50</text><line x1="${x0}" x2="${x0}" y1="12" y2="${H-12}" class="s" stroke-width=".8"/>`;
+ p.n.forEach(([d,n])=>{out+=`<rect x="${x0}" y="${y(d)-3}" width="${xs(n)-x0}" height="6" fill="${n>=50?'#ff5c5c':'#2f7de1'}"><title>${d} m：N ${n}</title></rect>`});
+ if(s.reached&&s.z!=null)out+=`<line x1="40" x2="${W-6}" y1="${y(s.z)}" y2="${y(s.z)}" stroke="#ff5c5c" stroke-width="2"/><text x="${W-6}" y="${y(s.z)-4}" font-size="11.5" text-anchor="end" fill="#ff5c5c" font-weight="700">支持層 ${s.z} m</text>`;
+ out+=`<text x="4" y="11" font-size="11" class="c">深さ m</text></svg>`;
+ return out+'<p class="note">左：層（色は土の種類のおおまかな分け方）、右：N 値（60 で頭打ちに描いた）。棒にマウスを置くと値が出る。</p>';
+}
+
+function showSite(s){
+ const t=s.t,g=s.g;
+ $('info').innerHTML=`<h3 style="margin-top:0">${esc(s.name||s.id)}</h3>
+ <dl class="kv"><dt>出どころ</dt><dd>${s.src==='city'?'福岡市の柱状図':'国の地盤情報'}${s.city?'（福岡市内）':'（周りの市町）'}</dd>
+ <dt>使い方</dt><dd>${s.st==='use'?'学習に使った':'除いた：'+esc(s.why)}</dd>
+ <dt>位置</dt><dd>${s.lat}, ${s.lon}</dd>
+ <dt>孔口標高</dt><dd>${num(s.elev,' m')}（5 m 標高 ${num(s.dem,' m')}）</dd>
+ <dt>掘った深さ</dt><dd>${num(s.depth,' m')}</dd>
+ <dt>支持層の深さ</dt><dd><b>${s.reached?num(s.z,' m'):'届かなかった（'+num(s.z,' m')+' より深い）'}</b></dd></dl>
+ ${profile(s)}
+ <h3>この地点の地形の特徴</h3>${t?`<dl class="kv"><dt>標高</dt><dd>${num(t.elev,' m')}</dd><dt>周り 500 m との差</dt><dd>${num(t.rel500,' m')}</dd><dt>斜面の傾き</dt><dd>${num(t.slope)}</dd><dt>地形の分類</dt><dd>${esc(LFN(t.lf))}</dd><dt>人工の地形</dt><dd>${esc(t.lfa&&t.lfa!=='none'?t.lfa:'なし')}</dd></dl>`:'<p class="hint">無し</p>'}
+ <h3>この地点の産総研の層の特徴</h3>${g?`<dl class="kv"><dt>沖積層の底</dt><dd>${num(g.gs_alluvium_depth,' m 下')}</dd><dt>上部更新統の底</dt><dd>${num(g.gs_upper_pleist_depth,' m 下')}</dd><dt>基盤岩の上面</dt><dd>${num(g.gs_bedrock_depth,' m 下')}</dd><dt>沖積層の値の一番近い孔</dt><dd>${g.gs_alluvium_d1==null?'—':Math.round(g.gs_alluvium_d1*1000)+' m'}</dd><dt>500 m 以内の孔</dt><dd>${num(g.gs_n500,' 孔')}</dd></dl><p class="note">近い 8 孔の値を距離の 2 乗の逆数で重み付けして平均した。この地点から 20 m 以内の孔は使わない。</p>`:'<p class="hint">無し</p>'}`;
+}
+function showCell(g){
+ $('info').innerHTML=`<h3 style="margin-top:0">250 m 格子の点</h3><dl class="kv"><dt>位置</dt><dd>${g[0]}, ${g[1]}</dd><dt>5 m 標高</dt><dd>${num(g[2],' m')}</dd><dt>地形の分類</dt><dd>${esc(LFN(g[3]))}</dd></dl><p class="note">推定の地図では、この点ごとに地形と産総研の層の特徴を作り、支持層の深さを推定した。</p>`;
+}
+function showGsj(g){
+ $('info').innerHTML=`<h3 style="margin-top:0">産総研の孔 ${esc(g[2])}</h3><dl class="kv"><dt>位置</dt><dd>${g[0]}, ${g[1]}</dd><dt>孔口標高</dt><dd>${num(g[3],' m')}</dd><dt>掘った長さ</dt><dd>${num(g[4],' m')}</dd><dt>沖積層の底</dt><dd>${g[5]==null?'値なし（層が無いか、孔の底より深い）':g[5]+' m 下'}</dd><dt>基盤岩の上面</dt><dd>${g[6]==null?'値なし':g[6]+' m 下'}</dd></dl><p class="note">表の値は標高。ここでは孔口標高から引いて、地面からの深さにした。</p>`;
+}
+
+function sections(){
+ const n=D.n,c=n['出どころ・市内か・使い方ごとの数（src, in_city, st）'];
+ const rows=[['福岡市の柱状図',c['city,1,use'],'#e4572e'],['国の地盤情報・市内',c['kuni,1,use'],'#2f7de1'],['国の地盤情報・周りの市町',c['kuni,0,use'],'#1c3f7a'],['標高のずれで除いた',n['標高のずれ 5 m 以上で除いた地点'],'#f2b134'],['そのほかの理由で除いた',n['そのほかの理由で除いた地点（位置のある地点のみ）'],'#9aa3ab']];
+ const mx=Math.max(...rows.map(r=>r[1]));
+ $('cnt').innerHTML=rows.map(([t,v,col])=>`<div class="r"><span>${t}</span><i style="width:${v/mx*100}%;background:${col}"></i><em>${v}</em></div>`).join('');
+ const lc=Object.entries(n['地形の分類ごとの格子の点の数']),lm=Math.max(...lc.map(x=>x[1]));
+ $('lfc').innerHTML=lc.map(([k,v])=>`<div class="r"><span>${esc(LFN(k))}</span><i style="width:${v/lm*100}%;background:${LF[k]||'#ccc'}"></i><em>${v}</em></div>`).join('');
+ const e=D.ex;
+ $('exsrc').innerHTML=`出典：福岡市（BODIK で公開、CC BY）。<a href="${esc(e.source_url)}">元の PDF</a>`;
+ const kv=[['調査名',e.survey_name],['孔の名前',e.boring_name],['場所',e.location_text],['緯度（書かれた文字）',e.lat_text],['経度（書かれた文字）',e.lon_text],['緯度経度（数に直した）',`${e.lat}, ${e.lon}`],['調査期間',e.survey_period],['孔口標高',e.elevation_text],['掘った深さ',e.total_depth_m+' m'],['孔内水位',e.groundwater_text]];
+ $('ex').innerHTML=`<h3 style="margin-top:0">読み取った値（PDF の 1 枚から）</h3><dl class="kv">${kv.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+ <h3>層</h3><table><thead><tr><th>上端 m</th><th>下端 m</th><th>土の種類</th><th>色</th></tr></thead><tbody>${e.layers.map(l=>`<tr><td class="n">${l.top_m}</td><td class="n">${l.bottom_m}</td><td>${esc(l.soil)}</td><td>${esc(l.color)}</td></tr>`).join('')}</tbody></table>
+ <h3>N 値（標準貫入試験）</h3><div class="scroll"><table><thead><tr><th>深さ m</th><th>10 cm ごとの打撃回数</th><th>N 値</th><th>貫入 cm</th></tr></thead><tbody>${e.spt.map(s=>`<tr${s.n_value>=50?' style="color:#d9480f;font-weight:700"':''}><td class="n">${s.depth_m}</td><td>${s.blows_10cm?esc(s.blows_10cm.join(' / ')):'—'}</td><td class="n">${s.n_value}</td><td class="n">${s.penetration_cm??'—'}</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">N 値が初めて 50 以上になった深さ（太字の最初の行）が、この孔の支持層の深さになる。地図の上でもこの孔を選んだ状態で開いている。</p>`;
+ const G=D.gsjEx,cols=D.gsjCols.filter(k=>!['source','note','elev_fix'].includes(k));
+ $('gsjex').innerHTML=`<table><thead><tr><th>列</th><th>値</th><th>意味</th></tr></thead><tbody>${cols.map(k=>`<tr><td>${esc(k)}</td><td class="n">${esc(G[k]||'（空）')}</td><td class="note">${esc(MEAN(k))}</td></tr>`).join('')}</tbody></table>`;
+ $('foot').textContent=`地図に描いたボーリングは位置のある ${n['地図に描いたボーリング（位置のある地点）']} 地点。学習に使った ${n['学習に使った地点']} 地点のうち、支持層に届いた ${n['学習に使った地点のうち支持層に届いた地点']} 地点で推定の地図を学習した。`;
+}
+function MEAN(k){
+ if(k==='id')return '孔の番号';if(k==='lon'||k==='lat')return '経度・緯度';if(k==='elev_top')return '孔口の標高（m）';if(k==='elev_bottom')return '孔の底の標高（m）';if(k==='length_m')return '掘った長さ（m）';
+ if(k.endsWith('_code'))return '0：ちょうどその標高、−1：孔の底より深い';
+ return k==='第三系堆積岩'||k==='花崗岩'?'基盤岩の上面の標高（m）':'この層の底の標高（m）';
+}
+}
+</script>
+</body>
+</html>

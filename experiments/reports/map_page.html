@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>福岡市の支持層の深さの地図</title>
+<meta name="claude:search" content="福岡市の支持層（N値50以上が初めて出る深さ）を機械学習で推定した地図。250 m の格子の推定の深さと80%区間の幅、ボーリング地点ごとの実測と交差検証の誤差を切り替えて見られる。陰影の地形図の上に色の格子と点を重ねたハザードマップ風の地図。">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111);--ink:light-dark(#111,#eee);--mute:light-dark(#555,#aaa);--line:light-dark(#ddd,#333);--mint:light-dark(#b8f5d0,#b8f5d0);--sea:light-dark(#dfe9ee,#1b2328)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",Inter,sans-serif;overflow-x:clip}
+.scroll{overflow-x:auto}
+header{background:var(--mint);color:#111;padding:28px 20px 22px}
+.w{max-width:1240px;margin:0 auto}
+h1{font:600 clamp(26px,4.4vw,44px)/1.15 "Inter Tight","Noto Sans JP",sans-serif;margin:0 0 14px;max-width:24em}
+.kpi{display:flex;flex-wrap:wrap;gap:12px 36px}
+.kpi div{font-size:14px}.kpi b{display:block;font:300 clamp(30px,5vw,46px)/1.05 "Inter Tight",sans-serif}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px;border-bottom:1px solid var(--line);align-items:center}
+.bar button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:22px;cursor:pointer}
+.bar button[aria-pressed=true]{background:#111;color:#fff;border-color:#111}
+:root[data-theme=dark] .bar button[aria-pressed=true]{background:var(--mint);color:#111}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bar button[aria-pressed=true]{background:var(--mint);color:#111}}
+.bar label{display:flex;gap:6px;align-items:center;font-size:15px;min-height:44px;padding:0 6px}
+.bar input{width:20px;height:20px}
+button:focus-visible,input:focus-visible{outline:3px solid #2a7;outline-offset:2px}
+#map{height:min(78vh,820px);background:var(--sea)}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:10px 20px;font-size:14px;color:var(--mute)}
+.ramp{display:flex;align-items:center;gap:6px}.ramp i{display:block;width:220px;max-width:50vw;height:12px;border-radius:2px}
+main{padding:8px 20px 48px}
+h2{font:600 24px/1.2 "Inter Tight","Noto Sans JP",sans-serif;margin:36px 0 10px}
+p,li{max-width:70ch}
+.bars{display:grid;gap:10px;max-width:760px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.row .b{display:grid;gap:3px}.row .b div{height:16px;border-radius:2px;font-size:12px;line-height:16px;padding-left:6px;white-space:nowrap}
+.k{background:#cfcfcf;color:#111}.m{background:#111;color:#fff}
+:root[data-theme=dark] .m{background:var(--mint);color:#111}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .m{background:var(--mint);color:#111}}
+small,.src{font-size:13px;color:var(--mute)}
+.leaflet-container{font:14px/1.5 "Noto Sans JP",sans-serif}
+.leaflet-popup-content{margin:10px 12px}
+</style>
+</head>
+<body>
+<header><div class="w">
+<h1>福岡市の支持層の深さを 250 m ごとに推定した。かつての水域と砂州で深く、台地と山地で浅い</h1>
+<div class="kpi" id="kpi">地図のデータを読み込んでいる…</div>
+</div></header>
+<div class="bar" role="group" aria-label="地図に出すもの">
+<button id="l-pred" aria-pressed="true">推定の深さ</button>
+<button id="l-width" aria-pressed="false">80% 区間の幅</button>
+<button id="l-obs" aria-pressed="false">実測の深さ（地点）</button>
+<button id="l-err" aria-pressed="false">交差検証の誤差（地点）</button>
+<button id="l-gain" aria-pressed="false">クリギングとの差（地点）</button>
+<label><input type="checkbox" id="c-gsj"> 産総研のボーリング</label>
+<label><input type="checkbox" id="c-far" checked> 遠い格子を薄く</label>
+</div>
+<div id="map" aria-label="福岡市の地図"></div>
+<div class="leg" id="leg"></div>
+<main class="w">
+<h2>読み方</h2>
+<ul>
+<li><b>推定の深さ</b>：支持層（標準貫入試験で N 値 50 以上が初めて出る深さ）までの深さの推定を、250 m の格子で塗った。格子を押すと推定と 80% 区間が出る。</li>
+<li><b>80% 区間の幅</b>：本当の深さが 8 割の確率で入るように作った幅。広いところほど推定があてにならない。</li>
+<li><b>地点</b>：福岡市内のボーリング。交差検証（1 km 四方のブロックと工事で分けて 5 回）で、その地点を学習に使わずに推定した値と比べた。白抜きの点は支持層まで掘っていない地点（実測は「この深さより深い」）。</li>
+<li><b>遠い格子を薄く</b>：市内の支持層に届いたボーリングから <span id="far"></span> km より遠い格子を薄くする。交差検証の答え合わせの地点のうち、これより遠かったのは <span id="farcv"></span> で、ここの推定はほとんど確かめていない（主に山地）。</li>
+</ul>
+<h2>推定の深さは地形の分類で分かれた</h2>
+<p>地理院の地形分類（自然地形）ごとの、格子の推定の深さの中央値（m）。格子が 30 点以上ある分類だけ。括弧は格子の数。</p>
+<div class="bars" id="lf"></div>
+<h2>近くのボーリングから 1 km より遠い地点で、クリギングとの誤差の差が最も開いた</h2>
+<p>場所と工事で分けた交差検証の平均の誤差（MAE、m）。答え合わせの地点から、学習に使った一番近いボーリングまでの距離で分けた。灰色がクリギング、黒が今のいちばんの推定（近くの地点の値、地形、産総研のボーリングから求めた層の境目の深さを入れた LightGBM）。</p>
+<div class="bars" id="bars"></div>
+<h2>この地図で言えないこと</h2>
+<ul>
+<li>格子の推定は、交差検証ではなく全部の地点で学習したモデルの出力である。格子ごとの誤差は測っていない。目安は上の距離ごとの誤差。</li>
+<li>支持層の定義は N 値 50 以上が初めて出る深さだけで、層の厚さや土の種類は見ていない。設計に使う値ではない。</li>
+<li>孔口の標高と 5 m 標高の差が 5 m 以上の地点（98 地点）は学習から外した。</li>
+</ul>
+<p class="src">出典：福岡市の地質調査の柱状図（福岡市）、国土地盤情報データベース、産総研 海陸シームレス地質情報集「福岡沿岸域」（政府標準利用規約 2.0）、地理院タイル（数値標高モデル 5 m、地形分類）、国土数値情報（行政区域データ）を加工して作成。</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+fetch("data.json").then(r => r.json()).then(start).catch(e => { $("kpi").textContent = "データを読み込めなかった：" + e.message; });
+function start(D) {
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const n = D.n;
+const pct = v => Math.round(v * 100) + "%";
+$("kpi").innerHTML = [
+  ["平均の誤差", n["MAE（m、場所と工事で分けた交差検証 5 回の平均）"]["今のいちばん"].toFixed(2) + " m", "クリギングは " + n["MAE（m、場所と工事で分けた交差検証 5 回の平均）"]["クリギング"].toFixed(2) + " m"],
+  ["推定した格子", n["格子の点（推定した点）"].toLocaleString(), "250 m ごと"],
+  ["深さの中央値", n["格子の推定の深さ 中央値（m）"] + " m", "格子の 9 割は " + n["格子の推定の深さ 90% 点（m）"] + " m より浅い"],
+  ["80% 区間に入った割合", n["80% 区間に入った割合"].toFixed(3), "交差検証"]
+].map(([a, b, c]) => `<div>${a}<b>${b}</b>${c}</div>`).join("");
+$("far").textContent = D.far;
+$("farcv").textContent = pct(n[Object.keys(n).find(k => k.startsWith("交差検証の答え合わせ"))]);
+const mx = Math.max(...D.bands.map(b => b[1]));
+$("bars").innerHTML = D.bands.map(([b, k, m, c]) => `<div class="row"><div>${esc(b)}<br><small>${Math.round(c)} 地点</small></div><div class="b">
+<div class="k" style="width:${k / mx * 100}%">${k.toFixed(2)}</div><div class="m" style="width:${m / mx * 100}%">${m.toFixed(2)}</div></div></div>`).join("");
+
+// 色
+const lerp = (s, t) => { t = Math.max(0, Math.min(1, t)); const i = Math.min(s.length - 2, Math.floor(t * (s.length - 1))); const f = t * (s.length - 1) - i;
+  return "rgb(" + [0, 1, 2].map(j => Math.round(s[i][j] + (s[i + 1][j] - s[i][j]) * f)).join(",") + ")"; };
+const DEPTH = [[255,247,188],[254,196,79],[236,112,20],[153,52,4],[60,20,10]];
+const WIDTH = [[240,249,232],[123,204,196],[43,140,190],[8,64,129]];
+const DIV = [[178,24,43],[239,138,98],[247,247,247],[103,169,207],[33,102,172]];
+const S = {
+  pred: {v: g => g[2], c: v => lerp(DEPTH, v / 30), leg: ["推定の深さ", DEPTH, "0 m", "30 m 以上"]},
+  width: {v: g => g[4] - g[3], c: v => lerp(WIDTH, v / 30), leg: ["80% 区間の幅", WIDTH, "0 m", "30 m 以上"]},
+  obs: {v: s => s.z, c: v => lerp(DEPTH, v / 30), leg: ["実測の深さ", DEPTH, "0 m", "30 m 以上"]},
+  err: {v: s => s.be, c: v => lerp(WIDTH, v / 15), leg: ["誤差の絶対値（5 回の平均）", WIDTH, "0 m", "15 m 以上"]},
+  gain: {v: s => s.ke - s.be, c: v => lerp(DIV, (v + 8) / 16), leg: ["クリギングの誤差 − 今のいちばんの誤差", DIV, "−8 m（クリギングのほうが小さい）", "+8 m（今のいちばんのほうが小さい）"]}
+};
+
+const map = L.map("map", {preferCanvas: true, zoomSnap: 0.5}).setView([33.59, 130.37], 11);
+map.fitBounds(L.latLngBounds(D.grid.map(g => [g[0], g[1]])), {padding: [10, 10]});
+L.imageOverlay("shade.webp", D.bounds, {opacity: 1}).addTo(map);
+const rnd = L.canvas({padding: 0.3});
+const wardStyle = f => ({color: f.properties.city ? "#222" : "#888", weight: f.properties.city ? 1.2 : 0.6, fill: false, interactive: false});
+L.geoJSON(D.base, {style: wardStyle}).addTo(map);
+map.attributionControl.addAttribution("地理院タイル（5 m 標高）・国土数値情報・産総研");
+
+const dLat = 0.25 / 110.95, dLon = 0.25 / (111.32 * Math.cos(33.6 * Math.PI / 180));
+const gridLayer = L.layerGroup().addTo(map), siteLayer = L.layerGroup(), gsjLayer = L.layerGroup();
+const cells = D.grid.map(g => {
+  const r = L.rectangle([[g[0] - dLat / 2, g[1] - dLon / 2], [g[0] + dLat / 2, g[1] + dLon / 2]], {renderer: rnd, weight: 0, fillOpacity: 0.75});
+  r.bindPopup(`<b>${esc(g[6])}</b>（${esc(g[7] === "none" ? "地形分類なし" : g[7])}）<br>推定の深さ <b>${g[2].toFixed(1)} m</b><br>80% 区間 ${g[3].toFixed(1)}〜${g[4].toFixed(1)} m<br>一番近い届いたボーリングまで ${g[5].toFixed(2)} km`);
+  r.g = g; r.addTo(gridLayer); return r;
+});
+const dots = D.sites.map(s => {
+  const m = L.circleMarker([s.lat, s.lon], {renderer: rnd, radius: 5, weight: 1, color: "#111", fillOpacity: 0.95});
+  const t = s.r ? `実測 <b>${s.z.toFixed(2)} m</b><br>推定 ${s.bp.toFixed(2)} m（誤差 ${s.be.toFixed(2)} m）<br>クリギング ${s.kp.toFixed(2)} m（誤差 ${s.ke.toFixed(2)} m）<br>80% 区間に入った回 ${Math.round(s.bin * 5)} / 5`
+                : `支持層まで掘っていない（${s.z.toFixed(2)} m まで）<br>推定 ${s.bp.toFixed(2)} m`;
+  m.bindPopup(`<b>${esc(s.name)}</b>${s.year ? "（" + esc(s.year) + "）" : ""}<br>${t}<br><small>推定は 5 回の交差検証の平均</small>`);
+  m.s = s; m.addTo(siteLayer); return m;
+});
+D.gsj.forEach(p => L.circleMarker(p, {renderer: rnd, radius: 1.6, weight: 0, fillColor: "#5a2ca0", fillOpacity: 0.8, interactive: false}).addTo(gsjLayer));
+
+let mode = "pred";
+function draw() {
+  const st = S[mode], far = $("c-far").checked, isGrid = mode === "pred" || mode === "width";
+  if (isGrid) {
+    map.removeLayer(siteLayer); gridLayer.addTo(map);
+    cells.forEach(r => r.setStyle({fillColor: st.c(st.v(r.g)), fillOpacity: far && r.g[5] > D.far ? 0.18 : 0.78}));
+  } else {
+    map.removeLayer(gridLayer); siteLayer.addTo(map);
+    dots.forEach(m => { const s = m.s, v = st.v(s);
+      const ok = s.r || mode === "obs";
+      m.setStyle(ok && v != null ? {fillColor: st.c(v), fillOpacity: s.r ? 0.95 : 0, radius: s.r ? 5 : 4, opacity: 1} : {fillOpacity: 0, opacity: 0.25, radius: 3});
+    });
+  }
+  const [t, ramp, a, b] = st.leg;
+  $("leg").innerHTML = `<b style="color:var(--ink)">${t}</b><span class="ramp">${esc(a)}<i style="background:linear-gradient(90deg,${ramp.map(c => "rgb(" + c + ")").join(",")})"></i>${esc(b)}</span>` +
+    (isGrid ? "" : mode === "obs" ? "<span>白抜き＝支持層まで掘っていない</span>" : "<span>薄い点＝支持層まで掘っていない（比べられない）</span>");
+  document.querySelectorAll(".bar button").forEach(b => b.setAttribute("aria-pressed", b.id === "l-" + mode));
+}
+document.querySelectorAll(".bar button").forEach(b => b.addEventListener("click", () => { mode = b.id.slice(2); draw(); }));
+$("c-far").addEventListener("change", draw);
+$("c-gsj").addEventListener("change", e => e.target.checked ? gsjLayer.addTo(map) : map.removeLayer(gsjLayer));
+draw();
+const lf = n[Object.keys(n).find(k => k.startsWith("地形分類"))], lmx = Math.max(...Object.values(lf).map(v => v[0]));
+$("lf").innerHTML = Object.entries(lf).map(([k, [v, c]]) => `<div class="row"><div>${esc(k)}<br><small>（${c}）</small></div><div class="b"><div class="m" style="width:${v / lmx * 100}%;background:${S.pred.c(v)};color:#111">${v.toFixed(1)}</div></div></div>`).join("");
+}
+}
+</script>
+</body>
+</html>

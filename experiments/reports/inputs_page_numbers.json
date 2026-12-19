@@ -1,0 +1,47 @@
+{
+ "定義": "推定に入れたデータ（ボーリング・地形・産総研の層）を、実物の例と地図で見るページを作る。\n\n使い方: uv run python experiments/reports/make_inputs_page.py   （先に experiments/reports/make_map_page.py の材料がそろっていること）\n入力:   data/derived/sites.csv、data/artifacts/福岡市地質データ_*/boreholes.json、data/derived/kuni_spt.csv、kuni_layers.csv、\n        data/derived/terrain_features.csv、gsj_features_r20.csv、map_grid.csv、data/gsj/strata_2013.csv、\n        data/derived/base_fukuoka.geojson、data/derived/page_img/<例の PDF>-1.png、data/gsi/tiles（陰影）\n出力:   data/artifacts/inputs/{index.html, data.json, prof.json, shade.webp, pdf.webp}、\n        experiments/reports/inputs_page_numbers.json（ページに載せた数の定義と値）\n\n図の主張: 推定に入れた 3 種類のデータが、福岡市のどこにどれだけあるかを同じ地図で見せ、地点を押すとその地点の実物\n  （層と N 値、地形、産総研の層の深さ）を見せる。\n図が数えるもの:\n  ボーリングの点  1 点 = 1 本のボーリング。色はデータの出どころと、学習に使ったか。\n  地形の格子      1 マス = 250 m 格子の 1 点。色は地形の分類（自然地形）または 5 m 標高。\n  産総研の点      1 点 = 産総研の表の 1 孔。色はその孔での沖積層の底の深さ（孔口から m、沖積層の値がある孔だけ）。\n学習に使った = sites.csv の use=1 かつ flag_elev=0（experiments/lib/common.py の load と同じ）。",
+ "値": {
+  "地図に描いたボーリング（位置のある地点）": 1730,
+  "出どころ・市内か・使い方ごとの数（src, in_city, st）": {
+   "city,1,flag": 26,
+   "city,1,out": 42,
+   "city,1,use": 301,
+   "kuni,0,flag": 149,
+   "kuni,0,out": 110,
+   "kuni,0,use": 522,
+   "kuni,1,flag": 72,
+   "kuni,1,out": 42,
+   "kuni,1,use": 466
+  },
+  "学習に使った地点": 1289,
+  "うち福岡市内": 767,
+  "うち福岡市の柱状図": 301,
+  "うち国の地盤情報で市内": 466,
+  "うち周りの市町": 522,
+  "学習に使った地点のうち支持層に届いた地点": 1207,
+  "標高のずれ 5 m 以上で除いた地点": 247,
+  "そのほかの理由で除いた地点（位置のある地点のみ）": 194,
+  "層と N 値のある地点": 1730,
+  "地形の格子の点": 5340,
+  "産総研の孔": 2395,
+  "うち沖積層の底の値がある孔": 1771,
+  "地形の分類ごとの格子の点の数": {
+   "山地斜面等": 1652,
+   "氾濫平野・海岸平野": 1195,
+   "none": 795,
+   "台地・段丘": 449,
+   "砂州・砂丘": 424,
+   "旧水部": 345,
+   "山麓堆積地形": 107,
+   "後背低地・湿地": 102,
+   "水部": 67,
+   "自然堤防": 52,
+   "凹地・浅い谷": 45,
+   "旧河道": 45,
+   "河川敷・浜": 20,
+   "扇状地": 19,
+   "崖･段丘崖": 12,
+   "地すべり地形": 11
+  }
+ }
+}

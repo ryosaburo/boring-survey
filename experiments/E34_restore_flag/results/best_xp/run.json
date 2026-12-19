@@ -1,0 +1,35 @@
+{
+ "実験": "E34",
+ "run": "best_xp",
+ "コマンド": "experiments/E34_restore_flag/run.py --only best_xp",
+ "始め": "2026-12-15T19:35:10",
+ "コミット": "519283a",
+ "未コミットの変更": true,
+ "設定": {
+  "特徴": "terrain_features + gsj_features_r20_xp",
+  "モデル": "gbm2",
+  "産総研の孔": "地点と同じ工事の孔を除く",
+  "地点": "dev（E33 で直した表）",
+  "分け方": [
+   "spatial",
+   "ward"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "e118eaff0fe3",
+  "data/derived/terrain_features.csv": "d4501e8884f3",
+  "data/derived/gsj_features_r20_xp.csv": "94b336512b62"
+ },
+ "終わり": "2026-12-15T19:38:12",
+ "かかった秒": 182.1,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}

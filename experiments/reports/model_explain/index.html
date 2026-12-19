@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>支持層の深さの推定モデル</title>
+<meta name="claude:search" content="ボーリングの無い場所の支持層の深さを推定する機械学習モデルの解説ページ。使ったデータ、特徴の作り方、モデルの組み立て、交差検証での誤差、外す場所と理由、改善の余地、実装の要点を図と表で示す。技術報告やモデルカードに近い。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#000000);--ink:light-dark(#111111,#f2f2f2);--mut:light-dark(#5c5c5c,#a8a8a8);--mint:#b8f5d0;--field:light-dark(#b8f5d0,#0f2a1c);--fieldink:light-dark(#111111,#b8f5d0);--line:light-dark(#dddddd,#333333);--code:light-dark(#f4f4f4,#121212);--red:#e8251a;--blue:light-dark(#1240e0,#7d9bff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.75 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Space Grotesk","Noto Sans JP",sans-serif;font-weight:700;line-height:1.15;margin:0}
+h1{font-size:clamp(30px,4.4vw,48px)}
+h2{font-size:clamp(23px,2.8vw,32px);margin-bottom:14px}
+h3{font-size:19px;margin:26px 0 8px}
+p{margin:.6em 0;max-width:70ch}
+img{max-width:100%;height:auto;display:block;background:#fff;border-radius:4px}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mut);margin-top:6px;max-width:70ch}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;padding:0}
+.hero .l{background:var(--field);color:var(--fieldink);padding:clamp(28px,4vw,56px) max(5vw,16px);display:flex;flex-direction:column;gap:20px;justify-content:center}
+.hero .r{padding:clamp(20px,3vw,40px) max(4vw,16px);display:flex;flex-direction:column;justify-content:center}
+.lead{font-size:18px;max-width:46ch}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px}
+.kpi b{display:block;font-family:"Space Grotesk",sans-serif;font-size:clamp(30px,3.6vw,44px);line-height:1}
+.kpi span{font-size:14px;display:block;margin-top:4px}
+nav.scroll{display:flex;gap:18px;white-space:nowrap;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);font-size:15px}
+nav a{color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+.alt{background:var(--field);color:var(--fieldink)}
+.alt figcaption,.alt .mut{color:inherit;opacity:.8}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0 6px}
+.flow div{border:2px solid var(--ink);padding:12px;border-radius:6px;font-size:14.5px;line-height:1.5;position:relative}
+.flow div b{display:block;font-size:16px;margin-bottom:4px}
+.flow div.k{background:var(--ink);color:var(--bg)}
+.flow div:not(:last-child)::after{content:"→";position:absolute;right:-12px;top:50%;transform:translate(50%,-50%);font-weight:700;color:var(--ink)}
+.bars div{display:grid;grid-template-columns:11em minmax(0,1fr) 4.5em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+.bars i{display:block;height:16px;background:var(--ink);border-radius:2px}
+.bars i.a{background:var(--blue)}
+.bars em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+pre{background:var(--code);padding:14px;border-radius:6px;overflow-x:auto;font-size:13.5px;line-height:1.55;margin:6px 0 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.cp{font:600 14px Inter,sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:4px;min-height:36px;padding:6px 12px;cursor:pointer;margin-top:14px}
+.cp:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.note{font-size:14px;color:var(--mut)}
+.big{font-family:"Space Grotesk",sans-serif;font-size:clamp(28px,3vw,38px);line-height:1}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.grid3 div{border-top:3px solid var(--ink);padding-top:10px}
+.red{color:var(--red)}
+@media(max-width:860px){.hero,.two,.grid3{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:minmax(0,1fr)}.flow div:not(:last-child)::after{content:"↓";right:50%;top:auto;bottom:-14px;transform:translate(50%,50%)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}.bars div{grid-template-columns:8em minmax(0,1fr) 3.6em}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="hero">
+  <div class="l">
+    <h1>支持層の深さを、ボーリングの無い所で平均 4.2 m の誤差で推定</h1>
+    <p class="lead">誤差が 10 m を超えやすい地点は、30 m より深い所（平均 10.6 m 浅く推定）と、5 m より浅い所（平均 5.3 m 深く推定）に集まっていた。どちらも、近くの孔の平均に引き寄せられた結果であった。</p>
+    <div class="kpis">
+      <div class="kpi"><b>4.25 m</b><span>平均の誤差（福岡市内 564 地点、場所と工事で分けた交差検証）</span></div>
+      <div class="kpi"><b>4.92 m</b><span>近い 16 孔の重み付き平均（同じ地点・同じ分け方）</span></div>
+      <div class="kpi"><b>5.86 m</b><span>区をまるごと伏せたときの平均の誤差</span></div>
+      <div class="kpi"><b>84.9%</b><span>本当の深さが 80% 区間に入った割合（幅の中央値 15.7 m）</span></div>
+    </div>
+  </div>
+  <div class="r">
+    <figure>
+      <img src="figs/f5_pred_vs_true.png" alt="本当の支持層の深さと推定の散布図。20 m までは対角線に沿い、30 m より深い所では推定が 26 m 前後で頭打ちになる">
+      <figcaption>交差検証の全地点（5 回分）。青い線は、本当の深さ 3 m ごとの推定の中央値。10 m より浅い所では推定が 8 m 前後にとどまり、30 m より深い所では 26 m 前後で頭打ちになった。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<nav class="scroll" aria-label="節">
+  <a href="#target">推定する深さ</a><a href="#data">データ</a><a href="#arch">モデルの組み立て</a><a href="#feat">特徴の作り方</a><a href="#eval">確かめ方</a><a href="#score">成績</a><a href="#miss">外す理由</a><a href="#ceiling">改善の余地</a><a href="#impl">実装</a>
+</nav>
+
+<section class="band" id="target"><div class="in two">
+  <div>
+    <h2>推定するのは「N 値 50 以上が、その下 3 m も続く最初の深さ」</h2>
+    <p>標準貫入試験の N 値は、1 m ごとに測る地盤の固さである。くいを届かせる支持層は、N 値 50 以上が続く層とした。</p>
+    <p>前の定義は「N 値 50 に初めて達した深さ」であった。この定義では、右の例の 6.2 m のような薄い固い層も支持層に数えてしまう。そこで、50 以上がその下 3 m まで続くことを条件に加えた。3 m は、実務で固い層を確かめる厚さ（3〜5 m）の下限である。</p>
+    <p>両方の定義で支持層に届いた孔のうち、深さが変わったのは 25.9% で、変わった孔の差の中央値は 5.0 m であった。</p>
+    <p class="note">支持層に届かなかった孔（掘った深さより下にある）は、学習にも誤差の計算にも使わない。</p>
+  </div>
+  <figure>
+    <img src="figs/f2_definition.png" alt="ある孔の深さごとの N 値の棒グラフ。6 m に N 値 50 の薄い層があり、その下は軟らかく、21 m から下は 50 以上が続く">
+    <figcaption>福岡市の柱状図の 1 孔（2 つの定義の差が 15 m の例）。黒い棒が N 値 50 以上。</figcaption>
+  </figure>
+</div></section>
+
+<section class="band alt" id="data"><div class="in two">
+  <figure>
+    <img src="figs/f1_data_map.png" alt="福岡市と周りの地図に、孔の位置を支持層の深さで色分けして示した図">
+    <figcaption>色の点が学習と答え合わせに使う福岡市内の孔（色 = 支持層の深さ）。赤い丸は最後に 1 回だけ確かめるために取り分けた孔で、まだ使っていない。</figcaption>
+  </figure>
+  <div>
+    <h2>データは公開の 4 種類で、どれも無料</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>データ</th><th class="n">孔・数</th><th>使い方</th></tr></thead>
+      <tbody>
+        <tr><td>福岡市の柱状図 PDF（446 件）と国の KuniJiban（市内）</td><td class="n">620</td><td>答え合わせと学習。PDF は Claude で読み取った</td></tr>
+        <tr><td>KuniJiban（周りの市町）</td><td class="n">457</td><td>学習と近い孔の特徴</td></tr>
+        <tr><td>KuniJiban（福岡県の広い範囲）</td><td class="n">1,042</td><td>3 つのモデルのうち 1 つの学習にだけ足す</td></tr>
+        <tr><td>孔口の標高と地図の標高が 5 m 以上ずれる孔</td><td class="n">198</td><td>学習にだけ足す（地面を造り変えた所が多い）</td></tr>
+        <tr><td>産総研の福岡平野の地層モデルの孔</td><td class="n">2,395</td><td>沖積層・上部更新統・須崎層・仲原礫層・基盤岩の底の深さを、地点ごとに近い孔から作る</td></tr>
+        <tr><td>国土地理院の 5 m 標高と地形分類</td><td class="n">—</td><td>標高・まわりとの高低差・傾き・海までの距離・地形の区分</td></tr>
+        <tr><td>取り分けたテスト用の孔</td><td class="n">219</td><td>最後に 1 回だけ確かめる（市内で答え合わせできるのは 138）</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">市内の孔の数は、テスト用と標高のずれの孔を除いた値。支持層に届いた 564 孔が答え合わせになる。</p>
+  </div>
+</div></section>
+
+<section class="band" id="arch"><div class="in">
+  <h2>モデルは、学習の地点を変えた LightGBM 3 つの平均</h2>
+  <p>勾配ブースティング木（LightGBM）で、1 地点 1 行・68 列の表から支持層の深さを直接推定する。画像や深層学習は使っていない（空中写真の特徴は試したが、誤差が上がった）。</p>
+  <div class="flow">
+    <div><b>入力</b>推定したい地点の緯度経度と、その回の学習に使える孔</div>
+    <div><b>特徴 68 列</b>近い孔 14・標高と地形 31・産総研の地層 21・位置 2</div>
+    <div class="k"><b>LightGBM × 3</b>学習の地点を変える：(1) 市内と周り (2) ＋標高のずれの孔 (3) ＋広い範囲の孔</div>
+    <div><b>平均</b>3 つの推定を同じ重みで平均する</div>
+    <div><b>80% 区間</b>内側の交差検証の残差（log）の 10%・90% 点を、距離の帯ごとに足す</div>
+  </div>
+  <h3>特徴のまとまりと、木の分岐で使われた割合</h3>
+  <div class="bars" role="list">
+    <div role="listitem"><span>近い孔の深さと距離</span><i class="a" style="width:47.5%"></i><em>47.5%</em></div>
+    <div role="listitem"><span>標高と地形</span><i style="width:31.4%"></i><em>31.4%</em></div>
+    <div role="listitem"><span>産総研の地層の深さ</span><i style="width:18.5%"></i><em>18.5%</em></div>
+    <div role="listitem"><span>位置（x・y）</span><i style="width:2.6%"></i><em>2.6%</em></div>
+  </div>
+  <p class="note">割合は、交差検証の全回で木の分岐が減らした誤差（gain）の合計を、まとまりごとに足したもの。上位は、近い 5 孔の深さの平均（18.2%）、近い 16 孔の距離の逆数の重み付き平均（14.6%）、半径 100 m の標高の平均（6.0%）、半径 500 m の標高の平均（4.8%）であった。</p>
+  <div class="grid3" style="margin-top:22px">
+    <div><b>パラメータの選び方</b><p>学習の組の中をさらに 1 km の升と工事で 4 つに分け（内側の交差検証）、葉の数 7・15・31、木の数 150・400、誤差の測り方 二乗・絶対値の 12 通りから、内側の誤差が最小の組を選ぶ。学習率 0.03、行と列は 8 割ずつ抜き出す。</p></div>
+    <div><b>3 つを平均する理由</b><p>標高のずれの孔と広い範囲の孔は、足すと遠い地点では誤差が下がり、市内の近い地点では上がった。どちらか 1 つを選ばずに、足した版と足さない版の推定を平均した（前の定義で 4.60 → 4.52 m）。</p></div>
+    <div><b>80% 区間の作り方</b><p>分割コンフォーマル。内側の交差検証の残差を log(1 + 深さ) で測り、学習の孔までの距離の帯（250 m まで・1 km まで・それより遠い）ごとに 10% と 90% の点を取る。深い所ほど区間が広くなる。</p></div>
+  </div>
+</div></section>
+
+<section class="band alt" id="feat"><div class="in two">
+  <div>
+    <h2>分岐で最も使われたのは近い孔の深さで、作るときに答えが混ざらないようにしている</h2>
+    <p>近い孔の特徴は、推定したい地点から近い順に 5 孔の深さと距離（10 列）、5 孔の平均と標準偏差、近い 16 孔の距離の逆数の重み付き平均、500 m 以内の孔の数の 14 列である。</p>
+    <p>リークを避けるため、次の決まりで作る。</p>
+    <ul>
+      <li>使ってよい孔は、その回の学習の組で支持層に届いた孔だけ。答え合わせの孔の深さはどの形でも使わない。</li>
+      <li>学習の行では、自分と同じ工事の孔を除いて作る。答え合わせの地点では同じ工事の孔が必ず学習の外にあるので、条件をそろえるためである。</li>
+      <li>産総研の地層の特徴も、地点と同じ工事の孔（産総研の一覧に 81 孔・19 工事が入っていた）を除いて作る。</li>
+    </ul>
+    <p>標高と地形の 31 列は地図だけから作るので、答えは混ざらない。</p>
+  </div>
+  <figure>
+    <img src="figs/f4_neighbors.png" alt="推定したい地点と、近い 5 孔を線で結んだ図。孔の横に深さを示す">
+    <figcaption>交差検証の 1 回目から、近い 5 孔が 600 m 以内にあり、周りを最も広く囲む例を選んだ。近い孔の深さは 8.0〜23.1 m と幅があり、標高・地形・地層の列で補う。</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="eval"><div class="in two">
+  <figure>
+    <img src="figs/f3_cv_blocks.png" alt="福岡市の地図を 1 km の升に分け、孔を 5 組の色で塗り分けた図">
+    <figcaption>交差検証の 1 回目の組。升の起点を乱数でずらして 5 回繰り返す。</figcaption>
+  </figure>
+  <div>
+    <h2>確かめ方は「場所と工事で分ける」交差検証で、甘い分け方より 0.7 m 厳しい</h2>
+    <p>1 km の升で地点を 5 組に分け、同じ工事の孔は 1 つの組にまとめる。1 組を答え合わせ、残りを学習にして 5 回まわし、升の起点を変えてさらに 5 回繰り返した。</p>
+    <p>同じ工事の孔は数十 m おきに並ぶことが多く、ランダムに分けると答えのすぐ隣の孔が学習に入る。同じモデルでも、ランダムに分けた誤差は 3.82 m、場所と工事で分けた誤差は 4.52 m であった（前の定義で比べた値）。</p>
+    <p>全回・全組の答え合わせ 3,100 地点で、同じ工事の孔が学習の側にあった数は 0、50 m 以内に学習の孔があった数は 165 であった。</p>
+    <p>区をまるごと伏せる分け方（7 区）でも別に測り、5.86 m であった。学習の孔が 1 km より遠い地点が 88% になるので、誤差が上がる。</p>
+  </div>
+</div></section>
+
+<section class="band alt" id="score"><div class="in two">
+  <div>
+    <h2>近い孔が 1 km より遠くても 5.0 m で、近い孔の重み付き平均より 2.2 m 下がった</h2>
+    <p>同じ組・同じ答え合わせの地点で、最寄りの孔の値と、近い 16 孔の距離の逆数の重み付き平均を比べた。</p>
+    <p>差が開いたのは学習の孔から離れた地点で、1 km より遠い帯では重み付き平均の 7.2 m に対して 5.0 m であった。標高・地形・地層の列が、近い孔の無い所を補っている。</p>
+    <p>反対に、250 m 以内の帯では重み付き平均（3.54 m）のほうが今のモデル（3.68 m）より小さかった。</p>
+  </div>
+  <figure>
+    <img src="figs/f9_bands.png" alt="距離の帯ごとの平均の誤差を、最寄りの孔・近い 16 孔の重み付き平均・今のモデルで比べた棒グラフ">
+    <figcaption>平均の誤差（m）。5 回分の (回, 地点) をまとめた平均。帯の地点の数は、1 回あたり 0〜250 m が 170、250〜500 m が 139、500 m〜1 km が 107、1 km より遠いが 147。</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="miss"><div class="in">
+  <h2>外す理由は、深い所と浅い所が近くの平均に引き寄せられること</h2>
+  <div class="two">
+    <figure>
+      <img src="figs/f6_bias_by_depth.png" alt="本当の深さの組ごとの、推定と本当の差の平均の棒グラフ。浅い組はプラス、30 m より深い組はマイナス 10.6 m">
+      <figcaption>本当の深さの組ごとの「推定 − 本当」の平均。灰の数字は地点の割合。</figcaption>
+    </figure>
+    <div>
+      <p>30 m より深い地点は 6% しかないが、誤差の合計の 16% を占めた（平均の誤差 10.9 m）。5 m より浅い地点は 9% で、誤差の合計の 11% を占めた。</p>
+      <p>木のモデルは、学習で見た深さの範囲の中で、近い孔の値に寄せて推定する。深い所が近くに少ない地点や、周りより極端に浅い地点では、推定が中ほどに寄った。</p>
+      <h3>ほかに誤差が大きかった地点</h3>
+      <ul>
+        <li><b>支持層の下に軟らかい層がある孔</b>（20%）：平均の誤差 4.86 m（ない孔は 4.09 m）。固い層が何枚も重なる所では、どの層を支持層とするかで深さが変わる。</li>
+        <li><b>隣でも深さが違う所</b>：別の工事の孔どうしでは、50 m 以内でも深さが平均 3.6 m 違った。谷を埋めた所や、地層が傾いている所である。</li>
+        <li><b>地面を造り変えた所</b>：孔口の標高と今の地図の標高が 5 m 以上ずれる孔は、答え合わせから外している。市内の 98 孔を確かめたところ、74 孔は地図と空中写真で地面が変わっていた。</li>
+      </ul>
+    </div>
+  </div>
+  <figure style="margin-top:26px">
+    <img src="figs/f7_error_map.png" alt="福岡市の地図に、地点ごとの推定と本当の差を赤と青で示した図" style="max-width:760px">
+    <figcaption>地点ごとの「推定 − 本当」（5 回の平均）。赤が浅く推定、青が深く推定で、点の大きさは誤差の大きさ。大きく外す地点は市内に散らばらず、数か所に固まっていた。</figcaption>
+  </figure>
+</div></section>
+
+<section class="band alt" id="ceiling"><div class="in">
+  <h2>改善の余地：今のデータでの下限の目安は約 2.5 m。モデルの変更で下がったのは、これまで 1 回につき 0.2 m までだった</h2>
+  <div class="two">
+    <figure>
+      <img src="figs/f10_pair_floor.png" alt="2 孔の距離の帯ごとの、別の工事の 2 孔の深さの差の平均の棒グラフと、その √2 分の 1 の折れ線">
+      <figcaption>学習と答え合わせに使う全孔の中の、別の工事の 2 孔の組。250 m までは差がほぼ一定（3.4〜3.6 m）で、500 m を超えると 4.6 m、1 km を超えると 6.7 m に上がった。</figcaption>
+    </figure>
+    <div>
+      <p><b>下限の目安。</b>同じ場所でも、孔が違えば深さは平均 3.4〜3.6 m 違った。2 孔が同じ値のまわりにばらつくとすると、1 孔のずれは √2 で割った 2.4〜2.6 m になる。ボーリングが真横にあっても、これより小さい誤差は出にくい。</p>
+      <p><b>今の位置。</b>学習の孔が 250 m 以内の帯で 3.68 m、全体で 4.25 m であった。下限の目安との差は、近い帯で約 1.1 m である。</p>
+      <p><b>試したこと。</b>前の定義で試した変更を下の表に示す。5 回のうち 4 回以上で下がって採用したのは、地形の特徴、産総研の地層の特徴、学習の地点を変えた平均の 3 つであった。ほかは、差が回ごとのばらつきより小さいか、誤差が上がった。</p>
+    </div>
+  </div>
+  <div class="scroll" style="margin-top:18px"><table class="stack">
+    <thead><tr><th>試したこと</th><th class="n">差（m）</th><th>結果</th></tr></thead>
+    <tbody>
+      <tr><td>地形分類と 5 m 標高を足す</td><td class="n">−0.17</td><td>採用。1 km より遠い帯で 1.29 m 下がった</td></tr>
+      <tr><td>産総研の地層の境目の深さを足す</td><td class="n">−0.21</td><td>採用（5 回とも下がった）</td></tr>
+      <tr><td>学習の地点を変えた 3 つのモデルの平均</td><td class="n">−0.08</td><td>採用（5 回のうち 4 回）</td></tr>
+      <tr><td>J-SHIS の表層地盤、20 万分の 1 地質図、明治期の低湿地</td><td class="n">±0.03</td><td>採用しない</td></tr>
+      <tr><td>空中写真（今と 1945〜78 年）の画像の特徴</td><td class="n">+0.01〜+0.05</td><td>採用しない。20 m より深い地点でも上がった</td></tr>
+      <tr><td>近い孔の特徴を増やす（標高の引き継ぎ、向き、同じ地形、N 値 30・20 の深さ）</td><td class="n">−0.03〜+0.08</td><td>採用しない</td></tr>
+      <tr><td>学び方（log・平方根・探す範囲 24 通り・5 つの平均）</td><td class="n">−0.02〜+0.03</td><td>採用しない</td></tr>
+      <tr><td>ランダムフォレスト・クリギングと合わせる</td><td class="n">−0.02〜−0.01</td><td>採用しない</td></tr>
+      <tr><td>残差をクリギングで直す</td><td class="n">+0.37</td><td>やめる（250 m 以内で 0.86 m 上がった）</td></tr>
+      <tr><td>支持層の標高を学ぶ</td><td class="n">+0.94</td><td>やめる</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">差は、そのときの基準のモデルからの平均の誤差の変化（マイナスが改善）。支持層の定義を今のものに替える前の値である。</p>
+  <h3>どこまで上げられそうか</h3>
+  <div class="grid3">
+    <div><b>モデルの調整</b><p>採用した 3 つは 0.08〜0.21 m で、ほかは 0.05 m より小さいか上がった。同じ規模の変更なら、1 回 0.1 m 前後と見込む。250 m 以内では、近い 16 孔の重み付き平均のほうが 0.14 m 小さかった。距離に応じて重み付き平均に切り替えれば、この帯の分は縮む。ただし、全体の重みを 1 つに決めて合わせる方法は、すでに試して 0.02 m であった。</p></div>
+    <div><b>深い所と浅い所</b><p>誤差の合計の 27% が、30 m より深い所と 5 m より浅い所から出ている。30 m より深い所の誤差を全体並み（4.25 m）にできれば、全体は 0.41 m 下がる計算になる。ただし、空中写真の特徴でも深い所の誤差は下がらなかった。</p></div>
+    <div><b>孔を増やす</b><p>近い帯の誤差（3.68 m）は、遠い帯（4.99 m）より 1.3 m 低い。孔を増やすことが、誤差を下げる最も直接の手段である。広い範囲の KuniJiban を足しても市内は変わらなかったので、市内の孔が要る。九州の有料のデータベースは買わないと決めている。</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="impl"><div class="in">
+  <h2>実装：Python と LightGBM で、交差検証をすべて回して 14 分（CPU）</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>ファイル</th><th>役割</th></tr></thead>
+    <tbody>
+      <tr><td><code>scripts/build_dataset.py</code></td><td>柱状図の読み取りと KuniJiban から、1 孔 1 行の表（sites.csv）を作る</td></tr>
+      <tr><td><code>experiments/features/spt_depths.py</code></td><td>N 値から支持層の深さ（2 つの定義）と、支持層の下の軟らかい層を数える</td></tr>
+      <tr><td><code>experiments/features/terrain.py</code></td><td>5 m 標高と地形分類の 31 列</td></tr>
+      <tr><td><code>experiments/features/gsj_xp.py</code></td><td>産総研の地層の 21 列（同じ工事の孔を除く）</td></tr>
+      <tr><td><code>experiments/lib/common.py</code></td><td>地点の読み込み、交差検証の組、距離の帯、成績の数え方</td></tr>
+      <tr><td><code>experiments/lib/gbm2.py</code></td><td>近い孔の特徴、内側の交差検証、LightGBM、80% 区間</td></tr>
+      <tr><td><code>experiments/lib/runner.py</code></td><td>組ごとに学習と推定を回し、推定とリークの数を残す</td></tr>
+      <tr><td><code>experiments/E38_n50c3/run.py</code></td><td>今のモデル（3 つの平均）の定義</td></tr>
+    </tbody>
+  </table></div>
+
+  <button class="cp" data-for="c1">コピー</button>
+  <pre id="c1"><code># 交差検証の組（common.folds の要点）：1 km の升で 5 組、同じ工事は最初の孔の組へ
+ox, oy = rng.uniform(0, 1, 2)                       # 升の起点を乱数でずらす
+keys = [(floor(r["x"] + ox), floor(r["y"] + oy)) for r in rows]
+assign = dict(zip(sorted(set(keys)), rng.permutation(n_blocks) % 5))
+f = [assign[k] for k in keys]
+first = {}
+for i, r in enumerate(rows):
+    first.setdefault(r["project"], f[i])           # 工事の最初の孔の組
+f = [first[r["project"]] for r in rows]</code></pre>
+
+  <button class="cp" data-for="c2">コピー</button>
+  <pre id="c2"><code># 近い孔の特徴（gbm2.Feats.build の要点）
+d = cdist(xy[target], xy[pool])                     # pool = 学習の組の、支持層に届いた孔
+if same_out:
+    d[proj[target][:, None] == proj[pool][None, :]] = inf   # 学習の行では同じ工事を除く
+idx = argsort(d, axis=1)[:, :16]
+dk, zk = take_along_axis(d, idx, 1), z[pool][idx]
+w = 1 / maximum(dk, 1e-3)
+X = hstack([xy[target], zk[:, :5], dk[:, :5],
+            zk[:, :5].mean(1), zk[:, :5].std(1),
+            (w * zk).sum(1) / w.sum(1), (d &lt; 0.5).sum(1),
+            extra[target]])                         # 標高・地形・産総研の 52 列</code></pre>
+
+  <button class="cp" data-for="c3">コピー</button>
+  <pre id="c3"><code># 3 つの LightGBM の平均（E38_n50c3/run.py の avg3_xp）
+rows = load(flag="train", target="n50c3") + load_wide(target="n50c3")
+parts = [~is_flag &amp; ~is_wide,   # (1) 市内と周り
+         ~is_wide,               # (2) ＋標高のずれの孔
+         ~is_flag]               # (3) ＋広い範囲の孔
+def model(c, tr, te):
+    outs = [inner(c, tr[m[tr]], te) for m in parts]
+    return {"pred": mean([o["pred"] for o in outs], 0),
+            "lo": mean([o["lo"] for o in outs], 0),
+            "hi": mean([o["hi"] for o in outs], 0)}</code></pre>
+  <p class="note" style="margin-top:22px">数の出典：<code>experiments/reports/model_explain/make_figs.py</code>（図と <code>numbers.json</code> を作る）、<code>experiments/E38_n50c3/results/avg3_xp/results.json</code>、<code>data/exp/E38/avg3_xp/preds.csv</code>。改善の余地の表は <code>experiments/LEDGER.md</code>（E03・E05・E07・E09・E10・E06・E13・E15・E19・E20・E30・E37）。ランダムに分けたときとの比べは E35。</p>
+</div></section>
+
+<script>
+{
+  for (const b of document.querySelectorAll('.cp')) {
+    b.addEventListener('click', async () => {
+      const t = document.getElementById(b.dataset.for).textContent;
+      try { await navigator.clipboard.writeText(t); b.textContent = 'コピーした'; }
+      catch (e) { b.textContent = 'コピーできなかった'; }
+      setTimeout(() => { b.textContent = 'コピー'; }, 1600);
+    });
+  }
+}
+</script>
+</body>
+</html>
