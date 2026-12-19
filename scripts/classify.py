@@ -17,6 +17,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from coord_check import min_sec_ok
+
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "derived" / "city_classify.csv"
@@ -33,7 +35,7 @@ def text_of(pdf):
 
 def dms(m):
     d, mi, s = float(m.group(1)), float(m.group(2)), float(m.group(3))
-    if s >= 60:  # 「46' 4685"」のような小数点の抜けは使わない
+    if not min_sec_ok(mi, s):  # 「46' 4685"」のような小数点の抜けは使わない
         return None
     return round(d + mi / 60 + s / 3600, 7)
 

@@ -16,7 +16,9 @@ CREATE TABLE boreholes (
   lat              REAL,
   lon              REAL,
   pos_quality      TEXT,                 -- written / written_tokyo_converted / address
-  in_city          INTEGER NOT NULL CHECK (in_city IN (0,1)),
+  coord_dms_ok     INTEGER CHECK (coord_dms_ok IN (0,1)),     -- 元の資料の分・秒が 60 未満か（度分秒の記載が無ければ NULL）
+  in_fukuoka_city  INTEGER CHECK (in_fukuoka_city IN (0,1)),  -- lat, lon が 7 区の境界の内側か（位置が無ければ NULL）
+  in_city          INTEGER NOT NULL CHECK (in_city IN (0,1)),  -- 学習での区分（境界の判定は in_fukuoka_city）
   survey_year      INTEGER,              -- KuniJiban: 調査開始の年
   fiscal_year      TEXT,                 -- 福岡市: 年度（書いてあるまま）
   elevation_m      REAL,                 -- 学習に使う値（補正後）

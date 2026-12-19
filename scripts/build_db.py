@@ -20,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "experiments" / "features")]
+import coord_check  # noqa: E402
 from build_dataset import fnum, g  # noqa: E402
 from spt_depths import row as spt_depths_row  # noqa: E402
 
@@ -31,7 +32,7 @@ SOURCES = [
 KUNI_LAYER_TAGS = (("soil", "土質岩種区分", "土質岩種区分1"),
                    ("engineering", "工学的地質区分名現場土質名", "工学的地質区分名現場土質名"))
 CORRECTABLE = ("boreholes", "layers", "spt")
-KEY_COLUMNS = {"borehole_id", "source_id", "kind", "seq"}
+KEY_COLUMNS = {"borehole_id", "source_id", "kind", "seq", "coord_dms_ok", "in_fukuoka_city"}
 
 
 def read_csv(path):
@@ -72,8 +73,9 @@ def load_city(con, sites):
         raise ValueError(f"sites.csv と boreholes.json の孔が合わない: {sorted(want ^ set(data))[:5]}")
     for bid, b in data.items():
         low = b.get("low_confidence")
+        dms_ok = coord_check.combine(*(coord_check.text_dms_ok(b.get(k)) for k in ("lat_text", "lon_text")))
         insert(con, "boreholes", borehole(
-            sites[bid], source_url=b.get("source_url"), fiscal_year=b.get("fiscal_year"),
+            sites[bid], coord_dms_ok=None if dms_ok is None else int(dms_ok), source_url=b.get("source_url"), fiscal_year=b.get("fiscal_year"),
             groundwater_m=b.get("groundwater_m"), pdf_class=b.get("pdf_class"), read_by=b.get("read_by"),
             check_status=b.get("check"), low_confidence=None if low is None else int(low)))
         for i, L in enumerate(b.get("layers") or [], 1):
@@ -93,7 +95,9 @@ def load_kuni(con, sites, src, folder):
             continue
         path = ROOT / "data" / folder / "xml" / "boring" / (bid.split("_", 1)[1] + ".xml")
         t = path.read_bytes().decode("cp932", errors="replace")
-        insert(con, "boreholes", borehole(s, elevation_written_m=fnum(g(t, "孔口標高"))))
+        parts = [fnum(g(t, f"{axis}_{unit}")) for axis in ("緯度", "経度") for unit in ("分", "秒")]
+        dms_ok = None if None in parts else int(all(coord_check.min_sec_ok(*parts[i:i + 2]) for i in (0, 2)))
+        insert(con, "boreholes", borehole(s, coord_dms_ok=dms_ok, elevation_written_m=fnum(g(t, "孔口標高"))))
         for kind, tag, name_tag in KUNI_LAYER_TAGS:
             top, seq = 0.0, 0
             for blk in re.findall(r"<%s>(.*?)</%s>" % (tag, tag), t, re.S):
@@ -133,6 +137,19 @@ def apply_corrections(con, path):
                                     "seq": keys.get("seq"), "column_name": column, "old_value": old[0],
                                     "new_value": blank(c["new_value"]), "reason": c["reason"],
                                     "corrected_by": c["corrected_by"], "corrected_at": c["corrected_at"]})
+
+
+def check_city(con):
+    """修正を当てた後の位置で、福岡市内かを判定する。市外でも除外はせず、印を付けるだけ。"""
+    polys = coord_check.load_city(ROOT / "data" / "derived" / "base_fukuoka.geojson")
+    for bid, lat, lon in con.execute("SELECT borehole_id, lat, lon FROM boreholes").fetchall():
+        inside = coord_check.in_city(lat, lon, polys)
+        con.execute("UPDATE boreholes SET in_fukuoka_city = ? WHERE borehole_id = ?",
+                    (None if inside is None else int(inside), bid))
+    for label, where in (("分・秒が 60 以上", "coord_dms_ok = 0"), ("市の境界の外", "in_fukuoka_city = 0"),
+                         ("福岡市の柱状図なのに市の外", "source_id = 'city' AND in_fukuoka_city = 0")):
+        ids = [r[0] for r in con.execute(f"SELECT borehole_id FROM boreholes WHERE {where} ORDER BY 1")]
+        print(f"座標の確認: {label} {len(ids)} 件", ids[:10] if ids else "")
 
 
 def build_support_layer(con):
@@ -186,6 +203,7 @@ def main():
             load_kuni(con, sites, "kuni", "kunijiban")
             load_kuni(con, sites, "kuni_wide", "kunijiban_wide")
             apply_corrections(con, ROOT / "db" / "corrections.csv")
+            check_city(con)
             build_support_layer(con)
         load_grid(con)
         con.commit()

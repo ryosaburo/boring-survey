@@ -26,6 +26,8 @@ import shutil
 from collections import defaultdict
 from pathlib import Path
 
+from coord_check import combine, text_dms_ok
+
 ROOT = Path(__file__).resolve().parent.parent
 DER = ROOT / "data" / "derived"
 EX = DER / "claude_extract"
@@ -72,7 +74,9 @@ def main():
     for f in sorted(EX.glob("*.json")):
         d = json.loads(f.read_text(encoding="utf-8"))
         p = pts[f.stem]
-        if ok_latlon(d.get("lat"), d.get("lon")):
+        # 柱状図に書かれた分・秒が 60 以上なら、柱状図の座標は使わない
+        dms_ok = combine(text_dms_ok(d.get("lat_text")), text_dms_ok(d.get("lon_text")))
+        if dms_ok is not False and ok_latlon(d.get("lat"), d.get("lon")):
             lat, lon, src = d["lat"], d["lon"], "sheet"
         elif p["lat"]:
             lat, lon, src = float(p["lat"]), float(p["lon"]), p["loc_source"]
