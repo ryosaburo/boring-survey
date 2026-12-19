@@ -104,3 +104,19 @@ CREATE TABLE grid_predictions (
   dmin_km       REAL NOT NULL,
   PRIMARY KEY (model_version, lat, lon)
 );
+
+-- 液状化の簡易判定（地点ごと。地点の間は補間しない）。計算は未実装で、今は空。
+CREATE TABLE liquefaction (
+  borehole_id    TEXT NOT NULL REFERENCES boreholes,
+  method         TEXT NOT NULL,          -- 計算方法と版の名前
+  kh             REAL NOT NULL CHECK (kh > 0),  -- 想定した揺れ（地表の水平震度）
+  applicable     INTEGER NOT NULL CHECK (applicable IN (0,1)),  -- 判定する層が無い（岩盤・粘性土が主体など）なら 0
+  pl             REAL CHECK (pl >= 0),
+  min_fl         REAL CHECK (min_fl >= 0),
+  min_fl_depth_m REAL,
+  groundwater_m  REAL,                   -- 計算に使った地下水位
+  assumptions    TEXT NOT NULL,          -- 仮定の内容（細粒分含有率、単位体積重量など）。画面にも出す
+  calculated_at  TEXT,
+  PRIMARY KEY (borehole_id, method, kh),
+  CHECK (applicable = 1 OR (pl IS NULL AND min_fl IS NULL AND min_fl_depth_m IS NULL))
+);
