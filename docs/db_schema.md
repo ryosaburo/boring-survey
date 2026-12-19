@@ -1,14 +1,5 @@
 # データの形（SQLite の表と、配る JSON）— 案
 
-**SQLite の表の定義は `db/schema.sql` が正**（2026-12-19、全部の孔を入れる形にした）。下の「SQLite の表」は前の案。
-作り方: `uv run python scripts/build_db.py` → `data/derived/boring.db`。手での修正は `db/corrections.csv` に足す
-（列: borehole_id, table_name, kind, seq, column_name, new_value, reason, corrected_by, corrected_at）。
-
-**座標の補完**（福岡市の孔）: 位置は `corrections.csv` ではなく `db/coords_manual.csv` に入れる（10 進の度、世界測地系）。
-順番は `geocode_city.py` → `export_release.py`（候補が `data/derived/coords_todo.csv` に出る）→ 手入力 →
-`export_release.py` → `check_datum.py` → `check_elev.py` → `build_dataset.py` → `build_db.py`。
-学習の特徴（地形・地層）も、位置が変わった分は作り直す。
-
 README の構成（PDF → Python のバッチ → SQLite → JSON/GeoJSON → Cloudflare Workers の静的な配信）に合わせた、表と書き出すファイルの案。
 議論のたたき台で、決まったものではない。
 

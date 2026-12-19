@@ -71,32 +71,6 @@ uv run python experiments/E01_baselines/run.py   # E01：基準の方法
 
 推定の実験は `experiments/` に番号（E00、E01、…）で置く。決まりは `experiments/README.md`、台帳は `experiments/LEDGER.md`。
 
-## データベースと座標の補完（使う順番）
-
-`data/` があるパソコンで、上から順に実行する。`data/derived/base_fukuoka.geojson`（区の境界）も要る。
-
-```sh
-uv run python scripts/classify.py                      # 1. PDF を分類し、文字層の座標・住所を取る
-#   2. 柱状図の読み取り（済んでいれば飛ばす）
-uv run python scripts/check_extract.py                 # 3. 読み取りの確認
-uv run python scripts/check_consistency.py
-uv run python scripts/geocode_city.py                  # 4. 住所から座標を補う（読み取りの後に回す）
-uv run python scripts/export_release.py                # 5. 手入力の候補が data/derived/coords_todo.csv に出る
-#   6. 候補の柱状図を見て、db/coords_manual.csv に緯度経度（10 進、世界測地系）と調べ方を書く
-uv run python scripts/export_release.py                # 7. 手入力を反映
-uv run python scripts/check_datum.py                   # 8. 測地系の確認
-uv run python scripts/check_elev.py                    # 9. 5 m 標高との突き合わせ
-uv run python scripts/build_dataset.py                 # 10. 学習用の表
-uv run python experiments/features/fetch_gsi_tiles.py  # 11. 地形の特徴と、広い範囲の KuniJiban の表
-uv run python experiments/features/terrain.py
-uv run python experiments/features/build_wide.py
-uv run python scripts/build_db.py                      # 12. data/derived/boring.db
-```
-
-- 手入力の対象は福岡市の孔。`db/coords_manual.csv` の座標は、ほかのどの座標よりも優先する。
-- 位置が変わった孔は地層の特徴も変わるので、学習の前に `experiments/features/` の地層の特徴も作り直す。
-- DB の値の修正は `db/corrections.csv`（DB にだけ反映される）。
-
 ## 出典・ライセンス
 
 - データ: 福岡市（CC BY）

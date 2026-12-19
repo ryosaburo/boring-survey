@@ -46,7 +46,7 @@ PDF の文字層は読み取りに使っていない（確かめるためだけ�
 - total_depth_m は表題欄に印字された総掘進長（掘った穴の深さ）。layers_bottom_m は本体で土の種類が書いてある一番深い所（層の下端の最大）。ほとんどの地点で同じだが、{s[depth_diff]} 件で違う（PDF の中の食い違い）。ある深さの土を調べるときは layers_bottom_m を使う。最後の標準貫入試験は穴の底から先へ打ち込むので、総掘進長より深くまで届くことが多い。
 - groundwater_m は地表からの深さ。測った日が複数あるときは groundwater_text に全部書き、数値は一番新しい日のもの（一部の地点は読み取り手が最初の値を入れた。groundwater_text を見る）。意味が分からない表記（-0.55 など）は空にした。
 - elevation_m は書かれた値そのまま。elevation_is_local_benchmark = true は、現場で決めた仮の基準点（KBM など）からの高さで、標高（T.P.）ではない。
-- 位置（lat, lon）: latlon_source が manual = 人が調べて入れた座標、sheet = 柱状図に書かれた緯度経度（測地系は書かれておらず未確定）、pdf_text = PDF の文字層の緯度経度、address_gsi = 調査位置の住所を国土地理院の住所検索で引いた町丁目の代表点（数百 m ずれうる）、空 = 位置不明。
+- 位置（lat, lon）: latlon_source が sheet = 柱状図に書かれた緯度経度（測地系は書かれておらず未確定）、pdf_text = PDF の文字層の緯度経度、address_gsi = 調査位置の住所を国土地理院の住所検索で引いた町丁目の代表点（数百 m ずれうる）、空 = 位置不明。
   件数: sheet {s[loc][sheet]}・pdf_text {s[loc][pdf_text]}・address_gsi {s[loc][address_gsi]}・不明 {s[loc][none]}
 
 ## 出典・免責

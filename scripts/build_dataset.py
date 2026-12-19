@@ -92,7 +92,7 @@ def city_rows(elev):
         e = elev.get(("city", b["id"]), {})
         yield {"site": "city_" + b["id"], "src": "city", "lat": b["lat"], "lon": b["lon"],
                "in_city": 1,
-               "pos_quality": {"sheet": "written", "pdf_text": "written", "address_gsi": "address", "manual": "manual"}.get(b["latlon_source"], ""),
+               "pos_quality": {"sheet": "written", "pdf_text": "written", "address_gsi": "address"}.get(b["latlon_source"], ""),
                "survey_year": "", "elev_m": b["elevation_m"], "elev_local_bm": int(bool(b.get("elevation_is_local_benchmark"))),
                "dem_m": e.get("dem_raw"), "total_depth_m": b["total_depth_m"], "n_spt": len(b["spt"]),
                "n50_depth_m": depth, "n50_reached": reached, "last_spt_m": last, "n_layers": len(b["layers"]),
@@ -150,7 +150,7 @@ def main():
     ov = {o["site"]: o for o in csv.DictReader((D / "site_overrides.csv").open(encoding="utf-8"))} if (D / "site_overrides.csv").exists() else {}
     for r in rows:
         o = ov.get(r["site"], {})
-        if o.get("kind") == "move" and r["pos_quality"] != "manual":  # 手入力の座標を優先する
+        if o.get("kind") == "move":
             r["lat"], r["lon"], r["dem_m"] = float(o["lat"]), float(o["lon"]), float(o["dem_m"])
         if o.get("kind") == "local_bm":
             r["elev_local_bm"] = 1

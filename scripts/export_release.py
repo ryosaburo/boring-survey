@@ -4,7 +4,6 @@
 入力:
   data/derived/claude_extract/*.json     1 件 1 ファイルの読み取り結果
   data/derived/city_points.csv           元の PDF の URL・系統・年度・位置（文字層／住所検索）
-  db/coords_manual.csv                   手入力の座標（ほかのどの座標よりも優先する）
   data/derived/read_queue_sonnet.csv     Sonnet 5.5 で読んだもの。ただし data/derived/claude_extract_opus2/ に
                                          Opus 5.5 の読み直しがあるものは Opus 5.5（claude_extract に読み直しを入れてある）
   data/derived/extract_check.csv         文字層との突き合わせ（A・B）
@@ -13,8 +12,6 @@
   boreholes.json  1 地点 = 1 要素（層・標準貫入試験を入れ子で持つ）
   boreholes.csv / layers.csv / spt.csv   表に分けたもの（id でつながる）
   README.md       欄の意味・確かめ方・数・出典・免責
-
-       data/derived/coords_todo.csv  位置が無い孔と、住所検索の点の孔（手入力の候補）
 
 check（確かめた度合い）の決め方:
   text_match        A・B で、読んだ数値（層の下端・試験の深度・打撃回数・標高など）がすべて PDF の文字層に見つかった
@@ -28,8 +25,6 @@ import json
 import shutil
 from collections import defaultdict
 from pathlib import Path
-
-from coord_check import combine, load_manual, text_dms_ok
 
 ROOT = Path(__file__).resolve().parent.parent
 DER = ROOT / "data" / "derived"
@@ -72,20 +67,12 @@ def main():
         if (DER / "read_queue_sonnet.csv").exists() else set()
     sonnet -= {p.stem for p in (DER / "claude_extract_opus2").glob("*.json")}
     text, cons = load_checks()
-    manual = load_manual(ROOT / "db" / "coords_manual.csv")
-    unknown = set(manual) - {f.stem for f in EX.glob("*.json")}
-    if unknown:
-        raise ValueError(f"coords_manual.csv の ID が読み取り結果に無い: {sorted(unknown)[:5]}")
 
     out = []
     for f in sorted(EX.glob("*.json")):
         d = json.loads(f.read_text(encoding="utf-8"))
         p = pts[f.stem]
-        # 柱状図に書かれた分・秒が 60 以上なら、柱状図の座標は使わない
-        dms_ok = combine(text_dms_ok(d.get("lat_text")), text_dms_ok(d.get("lon_text")))
-        if f.stem in manual:
-            lat, lon, src = *manual[f.stem], "manual"
-        elif dms_ok is not False and ok_latlon(d.get("lat"), d.get("lon")):
+        if ok_latlon(d.get("lat"), d.get("lon")):
             lat, lon, src = d["lat"], d["lon"], "sheet"
         elif p["lat"]:
             lat, lon, src = float(p["lat"]), float(p["lon"]), p["loc_source"]
@@ -133,13 +120,6 @@ def main():
             "notes": d.get("notes"),
         })
 
-    todo = sorted((b for b in out if b["latlon_source"] in (None, "address_gsi")), key=lambda b: (b["lat"] is not None, b["id"]))
-    with (DER / "coords_todo.csv").open("w", encoding="utf-8-sig", newline="") as fo:
-        w = csv.DictWriter(fo, ["id", "latlon_source", "lat", "lon", "location_text", "source_title", "source_url"],
-                           extrasaction="ignore")
-        w.writeheader()
-        w.writerows(todo)
-
     day = datetime.date.today().strftime("%Y%m%d")
     rel = ROOT / "data" / "artifacts" / f"福岡市地質データ_{day}"
     if rel.exists():
@@ -180,7 +160,7 @@ def main():
         "low": cnt(lambda b: b["low_confidence"]),
         "depth_diff": cnt(lambda b: b["total_depth_m"] is not None and b["layers_bottom_m"] is not None
                           and abs(b["total_depth_m"] - b["layers_bottom_m"]) > 0.005),
-        "loc": {(k or "none"): cnt(lambda b, k=k: b["latlon_source"] == k) for k in ("manual", "sheet", "pdf_text", "address_gsi", None)},
+        "loc": {(k or "none"): cnt(lambda b, k=k: b["latlon_source"] == k) for k in ("sheet", "pdf_text", "address_gsi", None)},
         "model": {k: cnt(lambda b, k=k: b["read_by"] == k) for k in ("claude-opus-5-5", "claude-sonnet-5-5")},
         "layers": sum(len(b["layers"]) for b in out),
         "spt": sum(len(b["spt"]) for b in out),
