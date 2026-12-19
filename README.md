@@ -51,7 +51,7 @@ PDF → [Python バッチ] → SQLite → JSON/GeoJSON → [React on Cloudflare 
 6. 想定ユーザーに見せて、表示する情報を絞る
 7. 余力があれば、液状化の簡易判定を足す
 
-詳細な計画は、企画まとめのドキュメントを参照してください。
+詳細な計画は、企画まとめのドキュメント（[docs/plan.md](docs/plan.md)）を参照してください。
 
 ## 注意事項
 
@@ -61,7 +61,15 @@ PDF → [Python バッチ] → SQLite → JSON/GeoJSON → [React on Cloudflare 
 
 ## セットアップ
 
-整備でき次第、ここに追記します。
+Python の環境は uv で作る（Python 3.12。使うライブラリは `pyproject.toml`、版は `uv.lock` に固定）。
+
+```sh
+uv sync                                    # 環境を作る（.venv/）
+uv run python scripts/build_dataset.py     # E00：学習用の表
+uv run python experiments/E01_baselines/run.py   # E01：基準の方法
+```
+
+推定の実験は `experiments/` に番号（E00、E01、…）で置く。決まりは `experiments/README.md`、台帳は `experiments/LEDGER.md`。
 
 ## 出典・ライセンス
 

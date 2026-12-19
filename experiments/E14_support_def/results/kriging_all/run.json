@@ -1,0 +1,33 @@
+{
+ "実験": "E14",
+ "run": "kriging_all",
+ "コマンド": "experiments/E14_support_def/run.py",
+ "始め": "2026-12-15T09:09:15",
+ "コミット": "24654fb",
+ "未コミットの変更": true,
+ "設定": {
+  "方法": "kriging",
+  "支持層の定義": "n50c3",
+  "地点": "dev",
+  "分け方": [
+   "spatial",
+   "ward"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "4528286eadc7",
+  "data/derived/spt_depths.csv": "8c8f9a5039a1"
+ },
+ "終わり": "2026-12-15T09:09:21",
+ "かかった秒": 5.8,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}

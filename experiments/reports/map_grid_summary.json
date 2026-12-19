@@ -1,0 +1,17 @@
+{
+ "定義": "地図用：今のいちばんの推定（E08/conflog_spatial と同じ作り方）を、全部の地点で学習し、福岡市の 250 m の格子に当てる。\n\n使い方: uv run python experiments/reports/predict_map.py   （先に experiments/features/fetch_gsi_tiles.py --grid）\n入力:   data/derived/sites.csv、terrain_features.csv、gsj_features_r20.csv、data/gsj/strata_2013.csv、data/gsi/tiles/\n出力:   data/derived/map_grid.csv（格子の点ごとの推定）、experiments/reports/map_grid_summary.json（定義と選んだパラメータ）\n\n学習: 支持層に届いた全地点（福岡市内と周り。標高のずれで外した地点は使わない＝common.load と同じ）。\nパラメータと 80% 区間: E08 と同じ（内側の交差検証は 1 km ブロック＋工事で 4 組、残差は log(1 + 深さ) の差で、\n  学習の地点までの距離の帯ごとの 10% 点と 90% 点）。experiments/lib/gbm.py の gbm_model をそのまま呼ぶ。\n格子の点の特徴:\n  近くの地点   学習の全地点から作る（格子の点は工事を持たないので、同じ工事を除く処理は無い）。\n  地形         experiments/features/terrain.py の point_features（地点と同じ作り方）。\n  産総研の層   experiments/features/gsj_strata_features.py の features（R = 20 m）。孔口標高の代わりに 5 m 標高を使う。\n  5 m 標高が無い点（海・池など）は除く。\nこれは交差検証ではない。格子の推定の誤差の目安は、交差検証の距離の帯ごとの MAE（compare_all_spatial.json）で示す。",
+ "格子の点（市内）": 5487,
+ "5 m 標高がある点（推定した点）": 5340,
+ "学習の地点（届いた）": 1207,
+ "選んだパラメータ": [
+  15,
+  400,
+  "l1"
+ ],
+ "推定の深さ（m）": {
+  "中央値": 6.56,
+  "10%": 3.63,
+  "90%": 17.46
+ },
+ "市内の届いた地点から 1 km より遠い点の割合": 0.469
+}

@@ -1,0 +1,32 @@
+{
+ "実験": "E06",
+ "run": "elev_terrain_all",
+ "コマンド": "experiments/E06_target_elev/run.py --only elev_terrain_all",
+ "始め": "2026-12-14T00:06:37",
+ "コミット": "ae22c7b",
+ "未コミットの変更": true,
+ "設定": {
+  "目的の値": "支持層の標高",
+  "特徴": "terrain_features",
+  "分け方": [
+   "spatial",
+   "ward"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "4528286eadc7",
+  "data/derived/terrain_features.csv": "6528f218dfdb"
+ },
+ "終わり": "2026-12-14T00:23:59",
+ "かかった秒": 1042.2,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}

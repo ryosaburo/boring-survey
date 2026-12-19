@@ -1,0 +1,9 @@
+data/
+.venv/
+__pycache__/
+
+# 公開のリポジトリに入れないもの
+logs/
+docs/wbs/
+docs/memo/
+experiments/jhs_compare/

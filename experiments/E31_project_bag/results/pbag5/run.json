@@ -1,0 +1,37 @@
+{
+ "実験": "E31",
+ "run": "pbag5",
+ "コマンド": "experiments/E31_project_bag/run.py --only pbag5",
+ "始め": "2026-12-15T10:00:49",
+ "コミット": "57eeb1a",
+ "未コミットの変更": false,
+ "設定": {
+  "特徴": "base + terrain + gsj20 + gsj20_hdep",
+  "モデル": "gbm2",
+  "工事を抜き出す回数": 5,
+  "抜き出す割合": 0.8,
+  "地点": "dev",
+  "分け方": [
+   "spatial",
+   "ward"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "4528286eadc7",
+  "data/derived/terrain_features.csv": "6528f218dfdb",
+  "data/derived/gsj_features_r20.csv": "07cc0552534d",
+  "data/derived/gsj_features_r20_hdep.csv": "77a703a270eb"
+ },
+ "終わり": "2026-12-15T10:04:11",
+ "かかった秒": 202.2,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}

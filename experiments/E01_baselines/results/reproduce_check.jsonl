@@ -1,0 +1,8 @@
+{"古い": "data/derived/exp1_citytrain_preds.csv:median", "新しい": "E01/median_city", "古い数": 11505, "そろった数": 11505, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}
+{"古い": "data/derived/exp1_preds.csv:median", "新しい": "E01/median_all", "古い数": 11505, "そろった数": 11505, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}
+{"古い": "data/derived/exp1_citytrain_preds.csv:nearest", "新しい": "E01/nearest_city", "古い数": 11505, "そろった数": 11505, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}
+{"古い": "data/derived/exp1_preds.csv:nearest", "新しい": "E01/nearest_all", "古い数": 11505, "そろった数": 11505, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}
+{"古い": "data/derived/exp1_citytrain_preds.csv:idw", "新しい": "E01/idw_city", "古い数": 11505, "そろった数": 11505, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}
+{"古い": "data/derived/exp1_preds.csv:idw", "新しい": "E01/idw_all", "古い数": 11505, "そろった数": 11505, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}
+{"古い": "data/derived/exp1_citytrain_preds.csv:kriging", "新しい": "E01/kriging_city", "古い数": 11505, "そろった数": 11505, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}
+{"古い": "data/derived/exp1_preds.csv:kriging", "新しい": "E01/kriging_all", "古い数": 11505, "そろった数": 11505, "差の最大": {"pred": 0.0, "lo": 0.0, "hi": 0.0, "z": 0.0}}

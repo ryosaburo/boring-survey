@@ -1,0 +1,197 @@
+<section class="hero">
+  <div class="l">
+    <h1>近くの孔の深さに、地形と地層の違いから求めた「差」を足して推定する</h1>
+    <p class="lead"><b>テストの結果（2026-12-18）：</b>取り分けた 138 地点では、このモデルの平均の誤差 4.08 m が前のモデルの 3.94 m を上回った（差の 95% 区間 −0.36〜+0.07 m）。80% 区間に入った割合も 66.7% であった。交差検証で出た差はテストでは確かめられなかったので、共有に使う値は前のモデルのままとする。</p>
+    <p class="lead">推定する地点のまわりの 5 孔それぞれについて、「この孔と比べて何 m 深いか」を学習済みのモデルで求め、孔の深さに足す。5 つの推定を距離で重み付けして平均する。前のモデルは地点の深さを直接推定していた。</p>
+    <div class="kpis">
+      <div class="kpi"><b>3.84 m</b><span>平均の誤差（交差検証、福岡市内 564 地点。前のモデル 4.25 m）。テストでは 4.08 m（前 3.94 m）</span></div>
+      <div class="kpi"><b>5.31 m</b><span>区をまるごと伏せたときの平均の誤差（前 5.86 m）</span></div>
+      <div class="kpi"><b>1,792 孔</b><span>学習にも推定の出発点にも使う孔（支持層に届いた孔）</span></div>
+      <div class="kpi"><b>79%</b><span>本当の深さが 80% 区間に入った割合（幅の中央値 11.7 m）</span></div>
+    </div>
+  </div>
+  <div class="r">
+    <figure>
+      <img src="figs/f2_example.png" alt="推定する地点と近い 5 孔の位置、各孔の深さから差を足した推定、最終の推定と本当の深さ">
+      <figcaption>推定の例。○ は近い孔の支持層の深さ、● はそれに差を足した推定（黒：深さの差を学ぶモデル、青：log の差を学ぶモデル）。点線が最終の推定（18.8 m）、赤が本当の深さ（24.15 m）。例の選び方：交差検証の 1 回目・1 組目で、学習の孔まで 500 m 未満、近い 5 孔の深さの幅が 8 m 以上の 34 地点のうち、誤差が中央値に一番近い地点。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<nav class="scroll" aria-label="節">
+  <a href="#data">使うデータ</a><a href="#target">答えの決め方</a><a href="#train">学習</a><a href="#infer">推定の手順</a><a href="#imp">使われた入力</a><a href="#score">成績</a><a href="#need">推論に要るもの</a><a href="#code">実装の場所</a>
+</nav>
+
+<section class="band" id="data"><div class="in">
+  <h2>使うデータ：孔は 4 種類、地図は 2 種類</h2>
+  <div class="two">
+    <figure>
+      <img src="figs/f1_data.png" alt="学習と推定に使う孔の分布と、産総研の孔の分布の地図">
+      <figcaption>学習と推定に使う孔の位置。黒・青・橙・灰色が支持層の深さを持つ孔で、赤は地層の特徴を作るためだけに使う産総研の孔。テスト用に取り分けた福岡市内の 138 地点は、この図にも学習にも入っていない。</figcaption>
+    </figure>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>データ</th><th class="n">数</th><th>何に使うか</th></tr></thead>
+        <tbody>
+          <tr><td>福岡市内の孔（市の柱状図 PDF を読み取った孔と KuniJiban）</td><td class="n">564</td><td>学習・推定の出発点・答え合わせ</td></tr>
+          <tr><td>周りの市町の孔（KuniJiban）</td><td class="n">427</td><td>学習・推定の出発点</td></tr>
+          <tr><td>標高のずれのある孔（柱状図の標高と 5 m 標高が合わない孔）</td><td class="n">183</td><td>学習・推定の出発点。地層の深さは 5 m 標高から計算し直して使う。答え合わせには入れない</td></tr>
+          <tr><td>広い範囲の KuniJiban の孔</td><td class="n">618</td><td>学習・推定の出発点</td></tr>
+          <tr><td>産総研の孔（海陸シームレス地質情報集「福岡沿岸域」のボーリング一覧）</td><td class="n">2,395</td><td>地層の特徴だけ。地点のまわりの孔から、沖積層の底などの面の深さを内挿する</td></tr>
+          <tr><td>5 m 標高（国土地理院）</td><td class="n">—</td><td>地形の特徴（標高、まわりとの高さの差、傾き、海や川までの距離など 12 列）</td></tr>
+          <tr><td>地形分類（国土地理院）</td><td class="n">—</td><td>地形の特徴（台地・旧河道・盛土地・埋立地など 19 列の 0/1）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p>柱状図の N 値と土層は、次の節の「支持層の深さ」を決めるためだけに使う。モデルの入力には入れていない。空中写真の新旧の差、N 値の深さ方向の形なども試したが、誤差が下がらなかったので使っていない。</p>
+</div></section>
+
+<section class="band alt" id="target"><div class="in">
+  <h2>答え：N 値 50 以上が下 3 m も続く最初の深さ</h2>
+  <p>孔ごとに、標準貫入試験の N 値を上から見て、50 以上になり、その下 3 m の試験もすべて 50 以上である最初の深さを支持層の深さとする。そこまで掘っていない孔は答えが無いので、学習にも答え合わせにも使わない。上の 1,792 孔は、支持層に届いた孔の数である。</p>
+</div></section>
+
+<section class="band" id="train"><div class="in">
+  <h2>学習：孔と近い孔の組を作り、深さの差を学ぶ</h2>
+  <div class="flow">
+    <div><b>1. 組を作る</b>学習用の孔 i ごとに、別の工事の近い 5 孔 j を選ぶ</div>
+    <div><b>2. 答え</b>深さの差 z<sub>i</sub> − z<sub>j</sub>（もう 1 つのモデルは log(1+z) の差）</div>
+    <div><b>3. 入力</b>組ごとに 125 列（下の表）</div>
+    <div><b>4. 学習</b>LightGBM を 2 つ</div>
+    <div class="k"><b>結果</b>「孔 j と比べて何 m 深いか」を返すモデル</div>
+  </div>
+  <p>同じ工事の孔どうしはほぼ同じ深さなので、組に入れると差の学習が甘くなる。そのため組の相手は別の工事の孔に限る。交差検証の 1 回目・1 組目では、学習の孔 1,654 から 8,270 組ができた。</p>
+  <div class="two">
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>組の入力</th><th class="n">列</th><th>中身</th></tr></thead>
+        <tbody>
+          <tr><td>相手の孔</td><td class="n">4</td><td>孔 j までの距離、東西・南北の差、孔 j の支持層の深さ</td></tr>
+          <tr><td>標高の差</td><td class="n">1</td><td>5 m 標高の差（i − j）</td></tr>
+          <tr><td>自分のまわりの孔と位置</td><td class="n">16</td><td>近い 5 孔の深さと距離、その平均と標準偏差、近い 16 孔の距離の重み付き平均、500 m 以内の孔の数、位置</td></tr>
+          <tr><td>自分の地形</td><td class="n">31</td><td>5 m 標高と地形分類から</td></tr>
+          <tr><td>自分の地層</td><td class="n">21</td><td>産総研の孔から内挿した 5 つの面（沖積層の底、上部更新統の底、須崎層、仲原礫層、基盤岩の上面）の深さと、近い孔までの距離など</td></tr>
+          <tr><td>地形と地層の差</td><td class="n">52</td><td>上の 52 列の「自分 − 相手」</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>モデル</th><th>学ぶ値</th><th>設定</th></tr></thead>
+        <tbody>
+          <tr><td>深さの差</td><td>z<sub>i</sub> − z<sub>j</sub>（m）</td><td>葉 15、木 400、学習率 0.03、絶対誤差</td></tr>
+          <tr><td>log の差</td><td>log(1+z<sub>i</sub>) − log(1+z<sub>j</sub>)</td><td>葉 7、木 800、学習率 0.03、絶対誤差</td></tr>
+        </tbody>
+      </table>
+      <p class="note">log の差を学ぶと浅い地点の推定が深く出る偏りが減り、30 m 以上の地点の誤差は深さの差のほうが下回る。交差検証の平均の誤差は、深さの差 3.93 m、log の差 3.81 m、2 つの平均 3.84 m、区をまるごと伏せたときは 5.34・5.32・5.31 m であった。30 m 以上の地点の誤差は 8.86・9.50・9.12 m であった。30 m 以上の地点の誤差が log の差だけ（9.50 m）を下回り、区をまるごと伏せたときの誤差が 3 つの中で最も低い平均（5.31 m）を選んだ。</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band alt" id="infer"><div class="in">
+  <h2>推定の手順：5 つの推定を距離で重み付けして平均する</h2>
+  <div class="flow">
+    <div><b>1. 近い 5 孔</b>推定する地点から近い順に、参照の孔を 5 つ</div>
+    <div><b>2. 組の入力</b>地点と各孔で 125 列を作る</div>
+    <div><b>3. 差を推定</b>2 つのモデルで「孔より何 m 深いか」</div>
+    <div><b>4. 平均</b>孔の深さ＋差を、距離の逆数の重みで平均。2 つのモデルの結果をさらに平均</div>
+    <div class="k"><b>5. 80% 区間</b>5 つの推定のばらつきが大きいほど幅を広げる</div>
+  </div>
+  <p>上の例では、近い 5 孔の深さは 13.15 m（2 孔）と 23.15 m（3 孔）に分かれていた。モデルは 13.15 m の孔には 3〜6 m を足し、23.15 m の孔からは 1〜6 m を引いて、5 つの推定を 15.9〜21.7 m に寄せた。最終の推定は 18.8 m で、本当の深さ 24.15 m より 5.4 m 浅かった。この地点では、5 孔の深さの単純な平均（19.15 m）と同じくらいの推定になった。</p>
+  <p>80% 区間は、学習の孔を 4 組に分けて同じモデルを組み直し、学習に使っていない孔での外れ方を集めて作る。外れ方を 5 つの推定のばらつきで割り、学習の孔までの距離の帯（250 m まで・1 km まで・それより遠い）ごとに 10%・90% の点を取る。推定する地点では、そのばらつきとの積で幅に戻す。</p>
+</div></section>
+
+<section class="band" id="imp"><div class="in">
+  <h2>木が使った入力：自分の地形、まわりの孔、相手の孔の順</h2>
+  <div class="two">
+    <figure>
+      <img src="figs/f3_importance.png" alt="入力の組ごとの重要度の横棒グラフ">
+      <figcaption>交差検証の 1 回目・1 組目の学習で、木の分かれ目に使われた度合い（gain）を入力の組ごとに足した割合。</figcaption>
+    </figure>
+    <div>
+      <p>2 つのモデルとも、自分の地形（27〜28%）、自分のまわりの孔（22〜24%）、相手の孔（20〜22%）、自分の地層（14%）の順であった。地形と地層の「自分 − 相手」の差は合わせて 12〜13% であった。</p>
+      <p>5 m 標高の差の列がほぼ 0% なのは、地形の差の列に同じ標高の差（標高の「自分 − 相手」）が入っていて、木がそちらを使ったためである。</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band alt" id="score"><div class="in">
+  <h2>成績：学習の孔から遠い地点ほど、前のモデルとの差が開いた</h2>
+  <div class="two">
+    <figure>
+      <img src="figs/f4_scores.png" alt="学習の孔までの距離の帯ごとの平均の誤差を 4 つの方法で比べた棒グラフ">
+      <figcaption>福岡市内の 564 地点、場所（1 km 四方）と工事で 5 組に分けた交差検証を 5 回。距離の帯は、答え合わせの地点から学習の組の福岡市内の孔までの距離。</figcaption>
+    </figure>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th></th><th class="n">前のモデル</th><th class="n">今のモデル</th></tr></thead>
+        <tbody>
+          <tr><td>平均の誤差</td><td class="n">4.25 m</td><td class="n red">3.84 m</td></tr>
+          <tr><td>学習の孔まで 1 km より遠い地点</td><td class="n">5.02 m</td><td class="n red">4.44 m</td></tr>
+          <tr><td>区をまるごと伏せたとき</td><td class="n">5.86 m</td><td class="n red">5.31 m</td></tr>
+          <tr><td>80% 区間に入った割合</td><td class="n">84.9%</td><td class="n">79.2%</td></tr>
+          <tr><td>同（区をまるごと伏せたとき）</td><td class="n">72.7%</td><td class="n">74.1%</td></tr>
+          <tr><td>80% 区間の幅の中央値</td><td class="n">15.7 m</td><td class="n">11.7 m</td></tr>
+        </tbody>
+      </table>
+      <p class="note">設定は交差検証の結果を見ながら選んだので、この差には選んだ分の有利が入っている。</p>
+      <h3>テスト用の 138 地点（55 工事、1 回だけ）</h3>
+      <table class="stack"><thead><tr><th></th><th class="n">前のモデル</th><th class="n">今のモデル</th></tr></thead><tbody>
+        <tr><td>平均の誤差</td><td class="n red">3.94 m</td><td class="n">4.08 m</td></tr>
+        <tr><td>80% 区間に入った割合</td><td class="n red">79.7%</td><td class="n">66.7%</td></tr>
+        <tr><td>80% 区間の幅の中央値</td><td class="n">11.7 m</td><td class="n">8.6 m</td></tr>
+        <tr><td>15〜30 m の 41 地点の偏り（推定 − 本当）</td><td class="n">−6.34 m</td><td class="n">−6.71 m</td></tr>
+      </tbody></table>
+      <p class="note">差（前 − 今）の平均は −0.14 m で、工事を単位に復元抽出した 95% 区間は −0.36〜+0.07 m（0 を含む）。数は <code>experiments/reports/test_check/analyze.py</code>（出力 summary.json）。</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="need"><div class="in">
+  <h2>推論に要るもの：学習の孔の表は要る。ただし柱状図そのものは要らない</h2>
+  <p>推定は「近い孔の深さ＋差」なので、学習に使った孔の位置・支持層の深さ・その孔の地形と地層の特徴が、推論のときにも要る。一方、PDF、N 値と土層の表、支持層に届かなかった孔は、支持層の深さを決めた後は要らない。</p>
+  <div class="pipe">
+    <div class="w"><b>入力</b>推定する地点の緯度・経度</div>
+    <div class="arrow">↓</div>
+    <div class="r"><b>A. 地点の特徴を作る</b>5 m 標高と地形分類のタイル（今の孔のまわりの分で約 0.5 GB）、産総研の孔の一覧（2,395 孔）から、地形 31 列と地層 21 列</div>
+    <div class="r"><b>B. 参照の孔の表</b>1,792 孔 × 位置・工事・支持層の深さ・5 m 標高・地形 31 列・地層 21 列。近い 5 孔を選び、まわりの孔の 16 列と組の入力を作る</div>
+    <div class="arrow">↓</div>
+    <div class="w"><b>C. 学習済みのモデル 2 つ</b>深さの差と log の差（LightGBM。数 MB）で、5 孔それぞれの差を推定</div>
+    <div class="arrow">↓</div>
+    <div class="w k"><b>出力</b>推定の深さ、80% 区間の下限と上限（D. 区間の定数：距離の帯ごとの分位点と、ばらつきの基準の値）、一番近い孔までの距離</div>
+  </div>
+  <div class="scroll">
+    <table class="stack need">
+      <thead><tr><th>もの</th><th>要るか</th><th>今の状態</th></tr></thead>
+      <tbody>
+        <tr><td>A. 地図のデータと特徴を作るコード</td><td class="yes">要る</td><td>コードは孔の一覧に対して特徴を作る形。任意の地点で作れるように直す。市全体の推定には、タイルを取り足す</td></tr>
+        <tr><td>B. 参照の孔の表</td><td class="yes">要る</td><td>実験の表（sites.csv・特徴の CSV）に分かれている。1 つの表にまとめる</td></tr>
+        <tr><td>C. 学習済みのモデル</td><td class="yes">要る</td><td>保存していない（交差検証のたびに学習し直している）。全部の孔で学習して保存する</td></tr>
+        <tr><td>D. 区間の定数</td><td class="yes">要る</td><td>学習のたびに計算している。数行の値として保存する</td></tr>
+        <tr><td>柱状図の PDF、N 値と土層の表</td><td>要らない</td><td>支持層の深さを決めた後は使わない（孔を足すときだけ使う）</td></tr>
+        <tr><td>支持層に届かなかった孔、交差検証の分け方、実験の記録</td><td>要らない</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>アプリには、格子の点ごとの推定の表だけを渡す形にできる</h3>
+  <p>A〜D をそろえて格子の点（例：100 m 間隔）ごとに推定を先に計算すれば、アプリは「位置・推定・下限・上限・一番近い孔までの距離・モデルの版」の表を引くだけになり、地図のデータもモデルも要らない。孔が増えたときやモデルを直したときは、表を作り直して差し替える。</p>
+  <p class="note">新しい孔を B の表に足すと、近い 5 孔が変わるので推定も変わる。作りの上では学習し直さずに足せるが、学習し直さずに足したときの誤差は確かめていない。</p>
+</div></section>
+
+<section class="band alt" id="code"><div class="in">
+  <h2>実装の場所</h2>
+  <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>部分</th><th>ファイル</th></tr></thead>
+      <tbody>
+        <tr><td>組の作り方、2 つのモデル、5 つの推定の平均</td><td><code>experiments/E41_pairwise/run.py</code> の <code>pair_model</code>（<code>tgt="log"</code> で log の差）</td></tr>
+        <tr><td>80% 区間</td><td><code>experiments/E44_pair_interval/run.py</code> の <code>with_interval</code>（<code>mode="spread"</code>）</td></tr>
+        <tr><td>2 つのモデルの平均と交差検証</td><td><code>experiments/E47_pair_final/run.py</code></td></tr>
+        <tr><td>孔の表と特徴の読み込み</td><td><code>experiments/E41_pairwise/run.py</code> の <code>setup</code>、<code>experiments/lib/gbm2.py</code> の <code>Feats</code></td></tr>
+        <tr><td>地形の特徴・地層の特徴</td><td><code>experiments/features/terrain.py</code>、<code>experiments/features/gsj_strata_features.py</code></td></tr>
+        <tr><td>このページの図と数</td><td><code>experiments/reports/model_pair/make_figs.py</code>（出力 <code>numbers.json</code>）</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div></section>

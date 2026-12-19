@@ -1,0 +1,47 @@
+{
+ "実験": "E43",
+ "run": "prof_avg3",
+ "コマンド": "experiments/E42_pair_combo/run.py --only E43/prof_avg3",
+ "始め": "2026-12-17T23:07:04",
+ "コミット": "f918c75",
+ "未コミットの変更": true,
+ "設定": {
+  "支持層の定義": "n50c3",
+  "地点": "dev（E33 で直した表）",
+  "基準": "E38/avg3_xp・E41/all",
+  "モデル": "ペア（差を学ぶ）",
+  "学習の地点": [
+   "city",
+   "noflag",
+   "all"
+  ],
+  "nb": "('prof',)",
+  "nl": "7",
+  "ne": "800",
+  "分け方": [
+   "spatial",
+   "ward"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "e118eaff0fe3",
+  "data/derived/terrain_features.csv": "d4501e8884f3",
+  "data/derived/gsj_features_r20_xp.csv": "94b336512b62",
+  "data/derived/gsj_features_r20_hdep_xp.csv": "ac5c3aecff52",
+  "data/derived/sites_wide.csv": "6ef65676dc78",
+  "data/derived/spt_depths.csv": "8c8f9a5039a1",
+  "data/derived/spt_depths_wide.csv": "03f5e6f43c82"
+ },
+ "終わり": "2026-12-17T23:14:44",
+ "かかった秒": 460.0,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}
