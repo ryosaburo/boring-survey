@@ -59,6 +59,24 @@ PDF → [Python バッチ] → SQLite → JSON/GeoJSON → [React on Cloudflare 
 - 柱状図は調査時点の記録で、古いものは数十年前の調査です。現在の地盤状況を示すものではありません
 - 液状化の判定は簡易な試算で、仮定を置いています。実際の危険度を保証するものではありません
 
+## フロントエンドのセットアップ
+
+フロントエンドは React + Vite で構成し、Cloudflare Workers Static Assets から配信します。
+
+```sh
+npm install
+npm run dev
+```
+
+本番用ファイルの生成とWorkersへのデプロイ:
+
+```sh
+npm run build
+npm run deploy
+```
+
+`wrangler.jsonc` は Vite の出力先 `dist/` を静的アセットとして配信し、SPA のルートアクセスを有効にします。デプロイにはCloudflareアカウントへの認証が必要です。
+
 ## セットアップ
 
 Python の環境は uv で作る（Python 3.12。使うライブラリは `pyproject.toml`、版は `uv.lock` に固定）。
