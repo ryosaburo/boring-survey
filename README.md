@@ -62,6 +62,7 @@ PDF → [Python バッチ] → SQLite → JSON/GeoJSON → [React on Cloudflare 
 ## フロントエンドのセットアップ
 
 フロントエンドは React + Vite で構成し、Cloudflare Workers Static Assets から配信します。
+今回のフロントエンド作業は Node.js v24.22.0 環境で行っています（プロジェクト共通の必須バージョン指定ではありません）。
 
 ```sh
 npm install
