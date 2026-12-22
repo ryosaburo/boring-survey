@@ -6,6 +6,8 @@
         public/data/grid.json       release/grid.json の写し
         public/data/sources.json    出典
 支持層の深さは n50_cont3m（N 値 50 以上が下 3 m も続く最初の深さ。モデルと同じ定義）。
+位置: 柱状図の度分秒が 60 を超え（coord_dms_ok = 0）、住所で置き直していない孔（pos_quality = written）は、
+      位置が信用できないので出さない。pos は位置の出どころ（written / written_tokyo_converted / address / manual）。
 """
 import json
 import shutil
@@ -23,14 +25,17 @@ def main():
         shutil.rmtree(OUT)
     (OUT / "holes").mkdir(parents=True)
     sup = {r["borehole_id"]: r for r in con.execute("select * from support_layer where definition='n50_cont3m'")}
-    cols = ["id", "src", "lat", "lon", "name", "year", "total_m", "support_m", "reached", "max_spt_m", "pdf"]
-    rows = []
+    cols = ["id", "src", "lat", "lon", "name", "year", "total_m", "support_m", "reached", "max_spt_m", "pdf", "pos"]
+    rows, dropped = [], []
     for b in con.execute("select * from boreholes where lat is not null order by borehole_id"):
+        if b["coord_dms_ok"] == 0 and b["pos_quality"] == "written":
+            dropped.append(b["borehole_id"])
+            continue
         s = sup.get(b["borehole_id"])
         year = b["survey_year"] or b["fiscal_year"]
         rows.append([b["borehole_id"], b["source_id"], round(b["lat"], 6), round(b["lon"], 6), b["name"], year,
                      b["total_depth_m"], s["depth_m"] if s else None, s["reached"] if s else None,
-                     s["max_spt_m"] if s else None, b["source_url"]])
+                     s["max_spt_m"] if s else None, b["source_url"], b["pos_quality"]])
         layers = [[l["top_m"], l["bottom_m"], l["soil"], l["color"]] for l in con.execute(
             "select * from layers where borehole_id=? and kind='soil' order by seq", (b["borehole_id"],))]
         spt = [[p["depth_m"], p["n_value"]] for p in con.execute(
@@ -43,6 +48,7 @@ def main():
     src = {r["source_id"]: r["attribution"] for r in con.execute("select * from sources")}
     (OUT / "sources.json").write_text(json.dumps(src, ensure_ascii=False), encoding="utf-8")
     size = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file())
+    print("位置が信用できず出さない孔", dropped)
     print("孔", len(rows), "支持層に届いた", sum(1 for r in rows if r[8] == 1), f"合計 {size / 1e6:.1f} MB")
 
 

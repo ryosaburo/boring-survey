@@ -21,6 +21,7 @@ type Hole = {
   reached: number | null
   maxSpt: number | null
   pdf: string | null
+  pos: string | null
 }
 type GridPt = { lat: number; lon: number; ward: string; pred: number; lo: number; hi: number; dmin: number }
 type Detail = { layers: [number, number, string, string | null][]; spt: [number, number | null][]; gw_m: number | null; elev_m: number | null }
@@ -123,7 +124,7 @@ function useData() {
         setHoles(
           h.rows.map((r: unknown[]) => ({
             id: r[0], src: r[1], lat: r[2], lon: r[3], name: r[4], year: r[5], total: r[6],
-            support: r[7], reached: r[8], maxSpt: r[9], pdf: r[10],
+            support: r[7], reached: r[8], maxSpt: r[9], pdf: r[10], pos: r[11],
           }) as Hole),
         )
         const c: string[] = g.columns
@@ -244,6 +245,7 @@ function HolePanel({ hole, sources }: { hole: Hole; sources: Record<string, stri
       <dl className="facts">
         <dt>調査の年</dt><dd>{hole.year ?? '—'}</dd>
         <dt>出典</dt><dd>{sources[hole.src] ?? hole.src}</dd>
+        <dt>位置</dt><dd>{hole.pos === 'address' ? '住所から求めたおおよその位置（同じ調査の孔は同じ点に重なる）' : hole.pos === 'manual' ? '地図から手で入れた位置' : '柱状図に書かれた緯度・経度'}</dd>
       </dl>
       {hole.pdf && <a className="pdf" href={hole.pdf} target="_blank" rel="noreferrer">元の柱状図（PDF）を開く</a>}
       <p className="muted small">支持層 = N 値 50 以上が下 3 m も続く最初の深さ。</p>
