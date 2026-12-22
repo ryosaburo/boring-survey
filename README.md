@@ -62,10 +62,10 @@ PDF → [Python バッチ] → SQLite → JSON/GeoJSON → [React on Cloudflare 
 ## フロントエンドのセットアップ
 
 フロントエンドは React + Vite で構成し、Cloudflare Workers Static Assets から配信します。
-チーム開発では Node.js 24 LTS を使用してください。`.nvmrc` に記載した `24.24.0` を標準バージョンとし、Node.js 24 系の更新版も利用できます。
+今回のフロントエンド作業は Node.js v24.22.0 環境で行っています（プロジェクト共通の必須バージョン指定ではありません）。
 
 ```sh
-npm ci
+npm install
 npm run dev
 ```
 
