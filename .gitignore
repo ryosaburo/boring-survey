@@ -24,6 +24,8 @@ dist-ssr
 *.sw?
 
 data/
+# アプリが読む JSON（scripts/export_app_data.py が書き出す）はリポジトリに入れる
+!public/data/
 .venv/
 __pycache__/
 
