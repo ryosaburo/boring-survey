@@ -5,6 +5,7 @@
         public/data/holes/<id>.json 孔ごとの地層と N 値
         public/data/grid.json       release/grid.json の写し
         public/data/sources.json    出典
+地層は岩石・土の区分（soil）。それが無い孔は、工学的地質区分（engineering）の名前を使う。
 支持層の深さは n50_cont3m（N 値 50 以上が下 3 m も続く最初の深さ。モデルと同じ定義）。
 位置: 柱状図の度分秒が 60 を超え（coord_dms_ok = 0）、住所で置き直していない孔（pos_quality = written）は、
       位置が信用できないので出さない。pos は位置の出どころ（written / written_tokyo_converted / address / manual）。
@@ -37,7 +38,8 @@ def main():
                      b["total_depth_m"], s["depth_m"] if s else None, s["reached"] if s else None,
                      s["max_spt_m"] if s else None, b["source_url"], b["pos_quality"]])
         layers = [[l["top_m"], l["bottom_m"], l["soil"], l["color"]] for l in con.execute(
-            "select * from layers where borehole_id=? and kind='soil' order by seq", (b["borehole_id"],))]
+            "select * from layers where borehole_id=? and kind=(select max(kind) from layers where borehole_id=?) order by seq",
+            (b["borehole_id"], b["borehole_id"]))]
         spt = [[p["depth_m"], p["n_value"]] for p in con.execute(
             "select depth_m, n_value from spt where borehole_id=? order by seq", (b["borehole_id"],)) if p["depth_m"] is not None]
         (OUT / "holes" / f"{b['borehole_id']}.json").write_text(

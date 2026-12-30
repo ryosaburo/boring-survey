@@ -245,11 +245,41 @@ function HolePanel({ hole, sources }: { hole: Hole; sources: Record<string, stri
       <dl className="facts">
         <dt>調査の年</dt><dd>{hole.year ?? '—'}</dd>
         <dt>出典</dt><dd>{sources[hole.src] ?? hole.src}</dd>
-        <dt>位置</dt><dd>{hole.pos === 'address' ? '住所から求めたおおよその位置（同じ調査の孔は同じ点に重なる）' : hole.pos === 'manual' ? '地図から手で入れた位置' : '柱状図に書かれた緯度・経度'}</dd>
+        <dt>位置</dt><dd>{hole.pos === 'address' ? '住所から求めたおおよその位置（同じ調査の孔は同じ点に重なる）' : hole.pos === 'manual' ? '柱状図の記載・施設名・住所をもとに、手で補った位置' : '柱状図に書かれた緯度・経度'}</dd>
       </dl>
       {hole.pdf && <a className="pdf" href={hole.pdf} target="_blank" rel="noreferrer">元の柱状図（PDF）を開く</a>}
       <p className="muted small">支持層 = N 値 50 以上が下 3 m も続く最初の深さ。</p>
     </>
+  )
+}
+
+// 現場で 1 本目を掘った後の推定。係数と幅は experiments/reports/test_check/first_hole_app.py で、
+// 同じ工事の 10〜100 m 離れた 2 本（65 工事）から決めた。
+const FIRST_W = 0.75
+const FIRST_HALF = 4.1
+
+function FirstHole({ pred }: { pred: number }) {
+  const [text, setText] = useState('')
+  const z = Number(text.normalize('NFKC').trim())
+  const filled = text.trim() !== ''
+  const ok = filled && Number.isFinite(z) && z > 0 && z <= 100
+  const next = (1 - FIRST_W) * pred + FIRST_W * z
+  return (
+    <section className="first-hole">
+      <h3 className="sub">この現場で 1 本目を掘ったら</h3>
+      <label>
+        1 本目の支持層の深さ
+        <input type="text" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} placeholder="例 12.5" /> m
+      </label>
+      {filled && !ok && <p className="warn">0 より大きく 100 以下の数字を入れてください。</p>}
+      {ok && (
+        <p className="first-out" role="status">
+          2 本目の推定 <b>{next.toFixed(1)} m</b>
+          <span>80% の確率で {Math.max(0, next - FIRST_HALF).toFixed(0)}〜{(next + FIRST_HALF).toFixed(0)} m の間</span>
+        </p>
+      )}
+      <p className="muted small">1 本目から 100 m 以内の場所に使えます。支持層に届いた場合だけ入れてください。</p>
+    </section>
   )
 }
 
@@ -289,6 +319,7 @@ function PointPanel({ p, grid, holes, onHole }: { p: { lat: number; lon: number;
             <dt>一番近い孔</dt><dd>{(g.dmin * 1000).toFixed(0)} m 先（福岡市内）</dd>
           </dl>
           {g.dmin > 1 && <p className="warn">近くに孔が無いので、推定の外れが大きいことがあります。</p>}
+          <FirstHole key={`${p.lat},${p.lon}`} pred={g.pred} />
         </>
       ) : (
         <p className="warn">ここは推定の範囲（福岡市の陸地）の外です。</p>
@@ -409,7 +440,7 @@ function App() {
               AI による読み取りには誤りが含まれる可能性があります。PDF がある場合は元 PDF を、ない場合も各出典元の公開情報を確認することをおすすめします。
             </p>
             出典：福岡市 地質調査（ボーリング）調査データ（CC BY）／国土地盤情報検索サイト（KuniJiban）の地盤情報／
-            国土地理院（5 m 標高・地形分類・住所検索）／産業技術総合研究所 地質調査総合センター。推定は上のデータから作ったもの。
+            国土地理院（5 m 標高・地形分類・住所検索）／産業技術総合研究所 地質調査総合センター。推定は上のデータから作ったもの。Built with PriorLabs-TabPFN
           </footer>
         </aside>
       </div>

@@ -220,6 +220,11 @@
 .facts dt { color: #738077; }
 .facts dd { margin: 0; }
 .warn { background: #fff3e6; border-left: 3px solid #e9773d; padding: 6px 10px; margin: 8px 0; }
+.first-hole { border-top: 1px solid #e1e5dc; margin-top: 12px; }
+.first-hole input { width: 6em; padding: 6px 8px; margin: 0 4px; border: 1px solid #b9c2b6; border-radius: 6px; font-size: 16px; }
+.first-out { margin: 10px 0; }
+.first-out b { font-size: 24px; color: #293a31; }
+.first-out span { display: block; }
 .sub { font-size: 14px; margin: 16px 0 6px; color: #293a31; }
 .near { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
 .near button { width: 100%; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; text-align: left; background: #fff; border: 1px solid #e3e5de; border-radius: 6px; padding: 8px 10px; min-height: 44px; cursor: pointer; font: inherit; color: inherit; }

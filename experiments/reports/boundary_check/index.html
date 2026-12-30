@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>区の境界と柱状図の孔</title>
+<style>body{font-family:system-ui,"Noto Sans JP",sans-serif;max-width:1100px;margin:24px auto;padding:0 16px;line-height:1.7;color:#222}img{width:100%;border:1px solid #ddd}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 10px}</style></head>
+<body>
+<h1>区の境界（base_fukuoka.geojson）と福岡市の柱状図の孔</h1>
+<p>青い線が福岡市 7 区の境界、青い点がその頂点である。市全体の外周は 311 個の頂点で描かれていて、海岸線や島は角ばった多角形になっている。この線の内側かどうかで「市内」を判定すると、境界の近くの孔が外と判定される。</p>
+<img src="boundary_map.png" alt="区の境界と孔の地図">
+<table><tr><th>位置のある福岡市の孔</th><td>369</td></tr>
+<tr><th>市の外と判定</th><td>25</td></tr>
+<tr><th>うち境界から 0.5 km 以内</th><td>17</td></tr>
+<tr><th>うち 0.5〜5 km</th><td>5（大野城市の中の 4 孔、約 1.9 km）</td></tr>
+<tr><th>うち 5 km より遠い</th><td>3（約 55 km、座標の誤り。学習には使っていない）</td></tr></table>
+<p>境界のデータ: smartnews-smri/japan-topography（国土数値情報の行政区域を簡略化したもの）。距離は緯度経度の差を 1 度 = 100 km として換算した目安。</p>
+</body></html>
