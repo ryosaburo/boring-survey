@@ -1,0 +1,33 @@
+{
+ "実験": "E55",
+ "run": "base",
+ "コマンド": "experiments/E55_wells/run.py --only base",
+ "始め": "2026-12-26T06:54:02",
+ "コミット": "fa9c6f1",
+ "未コミットの変更": true,
+ "設定": {
+  "井戸": "base",
+  "支持層の定義": "n50c3",
+  "分け方": [
+   "spatial"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "fb7cec2244cb",
+  "data/derived/terrain_features.csv": "fbb857e711ae",
+  "data/derived/gsj_features_r20_xp.csv": "700cad566fb9",
+  "data/derived/gsj_features_r20_hdep_xp.csv": "606e7d015d74"
+ },
+ "終わり": "2026-12-26T06:56:57",
+ "かかった秒": 174.9,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}

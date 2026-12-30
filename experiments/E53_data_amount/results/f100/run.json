@@ -1,0 +1,34 @@
+{
+ "実験": "E53",
+ "run": "f100",
+ "コマンド": "experiments/E53_data_amount/run.py --only f100",
+ "始め": "2026-12-25T17:47:28",
+ "コミット": "fa9c6f1",
+ "未コミットの変更": true,
+ "設定": {
+  "支持層の定義": "n50c3",
+  "学習の工事の割合": 1.0,
+  "回": 2,
+  "分け方": [
+   "spatial"
+  ],
+  "学習に使う地点": "all"
+ },
+ "入力": {
+  "data/derived/sites.csv": "23aedf90040b",
+  "data/derived/terrain_features.csv": "9558b75831d9",
+  "data/derived/gsj_features_r20_xp.csv": "0cc5d19d4cbf",
+  "data/derived/gsj_features_r20_hdep_xp.csv": "2c5d08e64176"
+ },
+ "終わり": "2026-12-25T17:48:43",
+ "かかった秒": 75.0,
+ "版": {
+  "python": "3.13.7",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "sklearn": "1.10.0",
+  "shapely": "2.2.0",
+  "pandas": "3.1.2"
+ }
+}

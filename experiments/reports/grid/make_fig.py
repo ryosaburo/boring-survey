@@ -3,7 +3,7 @@
 使い方: uv run python experiments/reports/grid/make_fig.py
 入力:   release/grid.json、data/derived/base_fukuoka.geojson、data/derived/sites.csv（市内の孔の位置）
 出力:   experiments/reports/grid/grid_map.png、grid_stats.json（区間の幅と、推定の深さ・孔までの距離との相関）
-図の主張: 推定の深さは博多湾沿いの埋立地と低地で深く、80% 区間はおもに推定が深い所で広い（区間を log(1 + 深さ) の残差で作るため）。左は推定の深さ（m）、右は 80% 区間の幅（上限 − 下限、m）。
+図の主張: 推定の深さは博多湾沿いの埋立地と低地で深く、80% 区間の幅は推定の深さと孔からの距離の両方とともに広がる。左は推定の深さ（m）、右は 80% 区間の幅（上限 − 下限、m）。
 """
 import csv
 import json

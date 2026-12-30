@@ -1,15 +1,14 @@
-"""アプリ用：共有物に載せているモデル（E38/avg3_xp と同じ作り、支持層 = N 値 50 以上が下 3 m も続く最初の深さ）を、
-テストの後に全部の孔で学習し直し、福岡市の 250 m の格子に当てる。学習済みのモデルも保存する。
+"""アプリ用：採用したモデル（TabPFN v2 と、深さごとの確率のモデルの平均。支持層 = N 値 50 以上が下 3 m も続く最初の深さ）を、
+テストの後に全部の孔で学習し直し、福岡市の 250 m の格子に当てる。深さごとの確率のモデルは保存する。
 
-使い方: uv run python experiments/reports/predict_grid.py
-入力:   data/derived/sites.csv・sites_wide.csv・spt_depths*.csv・terrain_features.csv・gsj_features_r20_xp.csv・
-        gsj_features_r20_hdep_xp.csv・gsj_features_r20_dem.csv、data/gsj/strata_2013.csv、data/gsi/tiles/
-出力:   release/grid.json（アプリが読む格子の推定）、release/models/（学習済みの LightGBM 3 つと列の名前）、
+使い方: CUDA_VISIBLE_DEVICES=1 data/exp/tabpfn_env/.venv/bin/python experiments/reports/predict_grid.py
+入力:   data/derived/sites.csv・spt_depths.csv・terrain_features.csv・gsj_features_r20_xp.csv・gsj_features_r20_hdep_xp.csv・
+        gsj_features_r20_dem.csv、data/gsj/strata_2013.csv、data/gsi/tiles/、TabPFN v2 の重み、experiments/E61_final_test/results/test.json（幅の倍率）
+出力:   release/grid.json（アプリが読む格子の推定）、release/models/（深さごとの確率のモデル 2 つと列の名前）、
         release/grid_summary.json（数と定義）、data/derived/grid_n50c3.csv（同じ値の CSV）
-学習の孔: 支持層に届いた孔すべて。テスト用に取り分けていた孔も入れる（テストは 2026-12-18 に済んだ）。
-  広い範囲の KuniJiban は wide.load_wide の規則のまま（テスト用の工事の孔は除かれる）。
-モデル: E38/avg3_xp と同じ。gbm2 の LightGBM を学習の孔の組み方を変えて 3 つ（市内と周り / ＋標高のずれのある孔 / ＋広い範囲）作り、
-  推定・80% 区間の下限・上限をそれぞれ平均する。パラメータは gbm2 の内側の交差検証で選ぶ。
+学習の孔: テスト用に取り分けていた孔も入れる（テストは 2026-12-27 に済んだ）。
+  TabPFN は標高のずれの無い、支持層に届いた孔。深さごとの確率は、標高のずれのある孔と、届かなかった孔（掘った深さまで）も使う。
+モデル: 2 つの推定の平均。80% 区間は、2 つの上下の幅の平均に、交差検証で決めた倍率を掛ける。
 格子の点の特徴（学習の孔と同じ関数で作る）:
   地形   terrain.point_features と terrain.encode
   地層   gsj_strata_features.features（R = 20 m）と gsj_variants.hdep_rows。孔口標高の代わりに 5 m 標高を使う。
@@ -22,10 +21,12 @@
 import csv
 import datetime
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+os.environ.update(OMP_NUM_THREADS="4", MKL_NUM_THREADS="4", OPENBLAS_NUM_THREADS="4", TABPFN_DISABLE_TELEMETRY="1", HF_HUB_OFFLINE="1", DO_NOT_TRACK="1")
 import numpy as np
 from scipy.spatial.distance import cdist
 
@@ -33,8 +34,9 @@ H = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(H / "lib"))
 sys.path.insert(0, str(H / "features"))
 import gbm2  # noqa: E402
+import hazard  # noqa: E402
 from common import D, ROOT, city_grid, load, wards, xy_of  # noqa: E402
-from wide import load_extra_wide, load_wide  # noqa: E402
+from wide import load_extra_wide  # noqa: E402
 import gsj_strata_features as gsf  # noqa: E402
 import gsj_variants as gsv  # noqa: E402
 import terrain  # noqa: E402
@@ -44,17 +46,26 @@ TF = D / "terrain_features.csv"
 FILES = [TF, D / "gsj_features_r20_xp.csv", D / "gsj_features_r20_hdep_xp.csv"]
 FILES_DEM = [TF, D / "gsj_features_r20_dem.csv", D / "gsj_features_r20_hdep_xp.csv"]
 OUT = ROOT / "release"
-VERSION = "2026-12-19-gbm3"
+VERSION = "2026-12-27-tabpfn-hazard1"
+CKPT = ROOT / "data/exp/tabpfn_env/ckpt/tabpfn-v2-regressor.ckpt"
 
 
-def grid_features(lat, lon, tcols, gcols, G, gxy):
+def _terrain_rows(args):
+    pts, keep_lf, keep_lfa = args
+    return [[np.nan if v == "" else float(v) for v in terrain.encode(terrain.point_features(la, lo), keep_lf, keep_lfa)] for la, lo in pts]
+
+
+def grid_features(lat, lon, tcols, gcols, G, gxy, procs=1):
     keep_lf = [c[3:] for c in tcols if c.startswith("lf_") and c != "lf_other"]
     keep_lfa = [c[4:] for c in tcols if c.startswith("lfa_") and c != "lfa_other"]
-    Tm = []
-    for la, lo in zip(lat, lon):
-        r = terrain.point_features(la, lo)
-        Tm.append([np.nan if v == "" else float(v) for v in terrain.encode(r, keep_lf, keep_lfa)])
-    Tm = np.array(Tm)
+    pts = list(zip(lat, lon))
+    if procs > 1 and len(pts) > 1000:
+        from multiprocessing import Pool
+        chunks = [(pts[i:i + 500], keep_lf, keep_lfa) for i in range(0, len(pts), 500)]
+        with Pool(procs) as pool:
+            Tm = np.array([r for part in pool.map(_terrain_rows, chunks) for r in part])
+    else:
+        Tm = np.array(_terrain_rows((pts, keep_lf, keep_lfa)))
     elev = Tm[:, 0]
     pxy = np.column_stack(xy_of(np.asarray(lon), np.asarray(lat)))
     gs, _ = gsf.features(G, gxy, pxy, elev, 0.02)
@@ -65,13 +76,22 @@ def grid_features(lat, lon, tcols, gcols, G, gxy):
 
 
 def main():
-    OUT.mkdir(exist_ok=True)
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--step", type=float, default=0.25, help="格子の間隔（km）")
+    ap.add_argument("--out", default=str(OUT), help="書き出す場所（既定は release/）")
+    ap.add_argument("--procs", type=int, default=1, help="地形の列を作るプロセスの数")
+    a = ap.parse_args()
+    main_run(a.step, Path(a.out), a.procs)
+
+
+def main_run(step, OUT, procs):
+    OUT.mkdir(exist_ok=True, parents=True)
     (OUT / "models").mkdir(exist_ok=True)
-    rows = load(part="all", flag="train", target=T) + load_wide(target=T)
+    rows = load(part="all", flag="train", target=T)
     X, cols = load_extra_wide(FILES, rows)
     Xd, _ = load_extra_wide(FILES_DEM, rows)
-    is_w = np.array([r["site"].startswith("kuniw_") for r in rows])
-    is_f = np.array([bool(r["flag"]) for r in rows]) & ~is_w
+    is_f = np.array([bool(r["flag"]) for r in rows])
     X[is_f] = Xd[is_f]
     tcols = next(csv.reader(TF.open(encoding="utf-8")))[1:]
     gcols = cols[len(tcols):]
@@ -99,9 +119,9 @@ def main():
     summ["確かめ：地層の列が元の表と合った割合（同じ 60 か所、孔口標高で）"] = round(float(same2.mean()), 4)
 
     # 格子の点
-    g = city_grid()
+    g = city_grid(step)
     lat, lon, ward = g[:, 0], g[:, 1], g[:, 2].astype(int)
-    Xg, pxy, elev = grid_features(lat, lon, tcols, gcols, G, gxy)
+    Xg, pxy, elev = grid_features(lat, lon, tcols, gcols, G, gxy, procs)
     ok = np.isfinite(elev)
     Xg, pxy, lat, lon, ward, elev = Xg[ok], pxy[ok], lat[ok], lon[ok], ward[ok], elev[ok]
 
@@ -113,46 +133,46 @@ def main():
     Xall = np.vstack([X, Xg])
     reached = np.array([r["reached"] for r in rows])
     te = np.arange(n, n + len(pxy))
-    inner = gbm2.gbm2_model(Xall, cols)
-    parts = {"市内と周り": ~is_f & ~is_w, "＋標高のずれのある孔": ~is_w, "＋広い範囲": ~is_f}
-    orig_fp, last = gbm2.fit_predict, {}
-
-    def capture(*a, **k):  # 最後に学習したモデル（選んだパラメータで tr 全体）を取っておく
-        out, m = orig_fp(*a, **k)
-        last["m"] = m
-        return out, m
-    gbm2.fit_predict = capture
-    outs, meta = [], []
-    for k, (name, m) in enumerate(parts.items()):
-        tr = np.where(m & reached)[0]
-        o = inner(c, tr, te)
-        outs.append(o)
-        fn = f"gbm_{k + 1}.txt"
-        last["m"].booster_.save_model(str(OUT / "models" / fn))
-        # 確かめ：保存したファイルを読み直して、同じ推定が出るか（目的の値は深さのまま、0 未満は 0）
-        import lightgbm as lgb
-        Fk = gbm2.Feats(c, Xall, cols, (), {})
-        rep = np.maximum(lgb.Booster(model_file=str(OUT / "models" / fn)).predict(Fk.build(tr, te, False)), 0)
-        summ.setdefault("確かめ：保存したモデルの推定との差の最大（m）", []).append(round(float(np.abs(rep - o["pred"]).max()), 6))
-        meta.append({"ファイル": fn, "学習の孔": name, "孔の数": int(len(tr)), "選んだパラメータ": list(o["params"])})
-    gbm2.fit_predict = orig_fp
-    pred = np.mean([o["pred"] for o in outs], 0)
-    lo = np.mean([np.minimum(o["lo"], o["hi"]) for o in outs], 0)
-    hi = np.mean([np.maximum(o["lo"], o["hi"]) for o in outs], 0)
+    import lightgbm as lgb
+    from tabpfn import TabPFNRegressor
     F = gbm2.Feats(c, Xall, cols, (), {})
-    (OUT / "models" / "columns.json").write_text(json.dumps({"列の並び（Feats.names）": F.names, "モデル": meta}, ensure_ascii=False, indent=1),
-                                                encoding="utf-8")
+    # 深さごとの確率（E58/p2 と同じ作り）
+    tr, al, ms = np.where(reached)[0], np.arange(n), []
+    S = hazard.fit_curve(c, F, tr, al, te, save=ms)
+    h = np.array([hazard.quant(S, p) for p in (.5, .9, .1)])
+    for old in (OUT / "models").glob("gbm_*.txt"):
+        old.unlink()
+    for k, m in enumerate(ms):
+        m.booster_.save_model(str(OUT / "models" / f"hazard_{k + 1}.txt"))
+    E = hazard.expand(c, F, F.build(tr, te, False), te, tr, False)  # 確かめ：保存したファイルを読み直して同じ推定が出るか
+    q = np.mean([lgb.Booster(model_file=str(OUT / "models" / f"hazard_{k + 1}.txt")).predict(E) for k in range(len(ms))], 0).reshape(len(te), -1)
+    rep = hazard.quant(np.hstack([np.ones((len(te), 1)), np.cumprod(1 - q, 1)]), .5)
+    summ["確かめ：保存したモデルの推定との差の最大（m）"] = round(float(np.abs(rep - h[0]).max()), 6)
+    # TabPFN v2（E56/depth と同じ作り）
+    tt = np.where(reached & ~is_f)[0]
+    tab = TabPFNRegressor(model_path=str(CKPT), device="cuda", n_estimators=8, random_state=0, ignore_pretraining_limits=True).fit(F.build(tt, tt, True), c.z[tt])
+    Q = F.build(tt, te, False)
+    t = np.maximum(np.hstack([np.array(tab.predict(Q[i:i + 1000], output_type="main", quantiles=[.5, .1, .9])["quantiles"]) for i in range(0, len(Q), 1000)]), 0)
+    k = json.loads((H / "E61_final_test/results/test.json").read_text(encoding="utf-8"))["幅の倍率（dev で決めた）"]
+    pred = (h[0] + t[0]) / 2
+    lo = np.maximum(pred - k * np.maximum(((h[0] - h[1]) + (t[0] - t[1])) / 2, .5), 0)
+    hi = pred + k * np.maximum(((h[2] - h[0]) + (t[2] - t[0])) / 2, .5)
+    meta = [{"モデル": "深さごとの確率（LightGBM 2 つの平均）", "学習の孔（届いた）": int(len(tr)), "学習の孔（届かなかった）": int(n - len(tr))},
+            {"モデル": "TabPFN v2", "学習の孔（届いた）": int(len(tt))}, {"80% 区間の幅の倍率": k}]
+    summ["2 つのモデルの推定の差の絶対値（m、中央値・90%）"] = [round(float(v), 2) for v in np.quantile(np.abs(h[0] - t[0]), [.5, .9])]
+    (OUT / "models" / "columns.json").write_text(json.dumps({"列の並び（Feats.names）": F.names, "深さごとに足す列": "experiments/lib/hazard.py の expand", "モデル": meta},
+                                                            ensure_ascii=False, indent=1), encoding="utf-8")
     tr_all = np.where(reached)[0]
     city_tr = np.array([i for i in tr_all if rows[i]["in_city"]])
     dmin_c = cdist(pxy, c.xy[city_tr]).min(1)
     W = [w for w, _ in wards()]
     recs = [[round(float(lat[j]), 5), round(float(lon[j]), 5), W[ward[j]], round(float(pred[j]), 1), round(float(lo[j]), 1),
              round(float(hi[j]), 1), round(float(dmin_c[j]), 2)] for j in range(len(pxy))]
-    with (D / "grid_n50c3.csv").open("w", encoding="utf-8", newline="") as fh:
+    with ((D / "grid_n50c3.csv") if step == 0.25 else (OUT / "grid.csv")).open("w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["lat", "lon", "ward", "pred_m", "lo_m", "hi_m", "dmin_km"])
         w.writerows(recs)
-    grid = {"model_version": VERSION, "step_km": 0.25,
+    grid = {"model_version": VERSION, "step_km": step,
             "columns": ["lat", "lon", "ward", "pred_m", "lo_m", "hi_m", "dmin_km"],
             "note": "支持層（N 値 50 以上が下 3 m も続く最初の深さ）の推定。pred_m 推定、lo_m・hi_m 80% 区間、dmin_km 一番近い福岡市内の孔までの距離。参考の値で、正式な地盤調査の代わりにはならない。",
             "rows": recs}

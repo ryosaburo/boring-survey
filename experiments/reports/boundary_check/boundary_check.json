@@ -1,0 +1,235 @@
+{
+ "市の外周の頂点": 311,
+ "位置のある福岡市の孔": 369,
+ "市の外と判定": 25,
+ "うち境界から0.5km以内": 17,
+ "うち0.5〜5km": 5,
+ "うち5km超": 3,
+ "外の孔": [
+  {
+   "site": "city_1bc61fde",
+   "lon": 130.494803,
+   "lat": 33.541794,
+   "inside": false,
+   "dist_km": 1.95,
+   "owner": "大野城市",
+   "use": 1
+  },
+  {
+   "site": "city_2929fbf2",
+   "lon": 130.265187,
+   "lat": 33.59577,
+   "inside": false,
+   "dist_km": 0.17,
+   "owner": "海・範囲外",
+   "use": 0
+  },
+  {
+   "site": "city_2e6864e4",
+   "lon": 130.493847,
+   "lat": 33.541853,
+   "inside": false,
+   "dist_km": 1.88,
+   "owner": "大野城市",
+   "use": 1
+  },
+  {
+   "site": "city_320bff74",
+   "lon": 130.7349306,
+   "lat": 34.172675,
+   "inside": false,
+   "dist_km": 55.49,
+   "owner": "海・範囲外",
+   "use": 0
+  },
+  {
+   "site": "city_3e87fe55",
+   "lon": 130.475347,
+   "lat": 33.666344,
+   "inside": false,
+   "dist_km": 0.45,
+   "owner": "久山町",
+   "use": 1
+  },
+  {
+   "site": "city_41ac92f2",
+   "lon": 130.41875,
+   "lat": 33.658583,
+   "inside": false,
+   "dist_km": 0.02,
+   "owner": "海・範囲外",
+   "use": 0
+  },
+  {
+   "site": "city_4f53dc6c",
+   "lon": 130.443542,
+   "lat": 33.698898,
+   "inside": false,
+   "dist_km": 0.04,
+   "owner": "新宮町",
+   "use": 1
+  },
+  {
+   "site": "city_532c8279",
+   "lon": 130.345278,
+   "lat": 33.6475,
+   "inside": false,
+   "dist_km": 0.24,
+   "owner": "海・範囲外",
+   "use": 0
+  },
+  {
+   "site": "city_58fff663",
+   "lon": 130.287028,
+   "lat": 33.583006,
+   "inside": false,
+   "dist_km": 0.01,
+   "owner": "海・範囲外",
+   "use": 1
+  },
+  {
+   "site": "city_5b85dd33",
+   "lon": 130.440167,
+   "lat": 33.527861,
+   "inside": false,
+   "dist_km": 0.31,
+   "owner": "春日市",
+   "use": 1
+  },
+  {
+   "site": "city_5ca48083",
+   "lon": 130.44025,
+   "lat": 33.528306,
+   "inside": false,
+   "dist_km": 0.28,
+   "owner": "春日市",
+   "use": 1
+  },
+  {
+   "site": "city_68f7aaee",
+   "lon": 130.29706,
+   "lat": 33.66325,
+   "inside": false,
+   "dist_km": 0.0,
+   "owner": "海・範囲外",
+   "use": 1
+  },
+  {
+   "site": "city_69d8018e",
+   "lon": 130.474781,
+   "lat": 33.668347,
+   "inside": false,
+   "dist_km": 0.45,
+   "owner": "久山町",
+   "use": 1
+  },
+  {
+   "site": "city_69f89c52",
+   "lon": 130.419417,
+   "lat": 33.658361,
+   "inside": false,
+   "dist_km": 0.02,
+   "owner": "海・範囲外",
+   "use": 0
+  },
+  {
+   "site": "city_6a37571d",
+   "lon": 130.494839,
+   "lat": 33.542283,
+   "inside": false,
+   "dist_km": 1.92,
+   "owner": "大野城市",
+   "use": 1
+  },
+  {
+   "site": "city_7eb991e7",
+   "lon": 130.264834,
+   "lat": 33.59509,
+   "inside": false,
+   "dist_km": 0.12,
+   "owner": "海・範囲外",
+   "use": 0
+  },
+  {
+   "site": "city_8e23693a",
+   "lon": 130.7339972,
+   "lat": 34.1693722,
+   "inside": false,
+   "dist_km": 55.16,
+   "owner": "海・範囲外",
+   "use": 0
+  },
+  {
+   "site": "city_96cffae8",
+   "lon": 130.475003,
+   "lat": 33.668444,
+   "inside": false,
+   "dist_km": 0.46,
+   "owner": "久山町",
+   "use": 1
+  },
+  {
+   "site": "city_9d01910e",
+   "lon": 130.327316,
+   "lat": 33.596889,
+   "inside": false,
+   "dist_km": 0.25,
+   "owner": "海・範囲外",
+   "use": 1
+  },
+  {
+   "site": "city_aa6be1e7",
+   "lon": 130.480972,
+   "lat": 33.54825,
+   "inside": false,
+   "dist_km": 0.53,
+   "owner": "大野城市",
+   "use": 1
+  },
+  {
+   "site": "city_aec4b23f",
+   "lon": 130.475417,
+   "lat": 33.666364,
+   "inside": false,
+   "dist_km": 0.46,
+   "owner": "久山町",
+   "use": 0
+  },
+  {
+   "site": "city_b30bf4c6",
+   "lon": 130.7361306,
+   "lat": 34.167975,
+   "inside": false,
+   "dist_km": 55.15,
+   "owner": "海・範囲外",
+   "use": 0
+  },
+  {
+   "site": "city_bce8172a",
+   "lon": 130.327316,
+   "lat": 33.596889,
+   "inside": false,
+   "dist_km": 0.25,
+   "owner": "海・範囲外",
+   "use": 1
+  },
+  {
+   "site": "city_ee34feac",
+   "lon": 130.494747,
+   "lat": 33.541217,
+   "inside": false,
+   "dist_km": 1.99,
+   "owner": "大野城市",
+   "use": 1
+  },
+  {
+   "site": "city_fe7e19fd",
+   "lon": 130.4396389,
+   "lat": 33.5276111,
+   "inside": false,
+   "dist_km": 0.3,
+   "owner": "春日市",
+   "use": 1
+  }
+ ]
+}
