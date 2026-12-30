@@ -401,6 +401,13 @@ function App() {
           {pick?.kind === 'point' && <PointPanel p={pick} grid={grid} holes={holes} onHole={(h) => setPick({ kind: 'hole', hole: h })} />}
           {pick?.kind === 'hole' && <HolePanel hole={pick.hole} sources={sources} />}
           <footer className="credits">
+            <p className="support-definition">
+              支持層の深さ（本アプリの定義）：N 値 50 以上が始まり、その下 3 m も 50 以上が続く最初の深度（m）。
+              薄い硬い層を支持層と誤って数えにくくするための便宜的な定義で、正式な設計・地盤判定基準ではありません。
+            </p>
+            <p className="support-definition">
+              AI による読み取りには誤りが含まれる可能性があります。PDF がある場合は元 PDF を、ない場合も各出典元の公開情報を確認することをおすすめします。
+            </p>
             出典：福岡市 地質調査（ボーリング）調査データ（CC BY）／国土地盤情報検索サイト（KuniJiban）の地盤情報／
             国土地理院（5 m 標高・地形分類・住所検索）／産業技術総合研究所 地質調査総合センター。推定は上のデータから作ったもの。
           </footer>
